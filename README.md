@@ -9,7 +9,8 @@ A lightweight, mobile-friendly carpool schedule tracker built on **Google Sheets
 - **Sheet-based Admin**: Add or update carpools, members, memberships, and audit rows directly in Google Sheets — no separate admin UI needed.
 
 ## Credit & Rotation Rules
-- Only days `<= today` with **exactly 1 driver** count toward credits (future days and 0-driver / multi-driver days are ignored).
+- **At most one Driver (`D`) per day**: Selecting a new Driver in the UI automatically switches any prior Driver to Rider, and the backend rejects saves with more than one `D`.
+- Only past days and today (`<= today`) with **exactly 1 driver** count toward credits — future days and days with `0` drivers (`R`/`O` only) are ignored.
 - **Driver**: `+1` per rider. **Rider**: `-1`. **Off**: `0`.
 - When no driver is selected yet and at least 2 members are active, suggests the active member with the lowest credit balance prior to the selected date (breaking ties alphabetically starting after the previous driver).
 
@@ -33,11 +34,11 @@ python scripts/export_carpool_diem.py
 ```
 *(Pass `--all-carpools` to export every carpool instead of just `Carpool Diem`.)*
 
-Import the 4 generated CSV files in `export/` into their matching Google Sheet tabs (**File → Import → Replace current sheet**):
+Import the 4 generated CSV files in `export/` into their matching Google Sheet tabs (**File → Import → Replace current sheet**, and **uncheck** *"Convert text to numbers, dates, and formulas"* so dates remain clean plain-text `YYYY-MM-DD`):
 1. `export/carpools.csv` → `carpools`
 2. `export/members.csv` → `members` *(then replace the placeholder emails with each member's real Google email)*
 3. `export/carpool_memberships.csv` → `carpool_memberships`
-4. `export/np_data.csv` → `np_data` *(tip: format column A `day` as **Plain text** so Sheets preserves `YYYY-MM-DD`)*
+4. `export/np_data.csv` → `np_data`
 
 ---
 
@@ -53,6 +54,21 @@ Import the 4 generated CSV files in `export/` into their matching Google Sheet t
    - **Who has access:** `Anyone with Google account`
 4. **Share the Google Sheet** with every active carpool member as an **Editor** (required because the web app reads/writes the Sheet as the signed-in user).
 5. The first time each member opens the Web App URL, they click through Google's one-time consent screen (**Advanced → Go to NerdPool → Allow**).
+
+---
+
+## Operations (Start, Stop, Updates & Short URLs)
+- **No server to start/stop/renew**: Google Apps Script is serverless — Google runs the app on demand and sleeps it when idle (no expiration timer or server process to restart).
+- **Take the app offline ("stop")**: In your Google Sheet, open **Extensions → Apps Script → Deploy → Manage deployments** and click **Archive** on the active deployment. To bring it back online, create a new deployment.
+- **Pause a user or carpool immediately**: Set `active` to `0` in `members` or `carpools` (no redeployment required).
+- **Push code updates while keeping the same live URL**:
+  ```powershell
+  clasp.cmd push
+  clasp.cmd deploy -i <YOUR_DEPLOYMENT_ID> -d "Description of change"
+  ```
+  *(Find your deployment ID with `clasp.cmd deployments`.)*
+- **Non-Gmail emails (e.g., Yahoo)**: Supported as long as the user links that email to a free Google Account (`accounts.google.com/signup` → *"Use my current email address instead"*), and the Sheet is shared with that email as **Editor**.
+- **Mobile shortcut / Short URL**: Have members open the `/exec` URL once and choose **Add to Home Screen** (iOS/Android), or point a free GitHub Pages redirect / URL shortener at the `/exec` URL.
 
 ---
 
