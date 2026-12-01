@@ -68,7 +68,11 @@ Import the 4 generated CSV files in `export/` into their matching Google Sheet t
   ```
   *(Find your deployment ID with `clasp.cmd deployments`.)*
 - **Non-Gmail emails (e.g., Yahoo)**: Supported as long as the user links that email to a free Google Account (`accounts.google.com/signup` → *"Use my current email address instead"*), and the Sheet is shared with that email as **Editor**.
-- **Mobile shortcut / Short URL**: Have members open the `/exec` URL once and choose **Add to Home Screen** (iOS/Android), or point a free GitHub Pages redirect / URL shortener at the `/exec` URL.
+- **Mobile shortcut / Short URL / Banner-free embed**:
+  - **Google Sites**: Create a Google Site with a **Full page embed** pointing to your `/exec` URL to get a clean short URL (`sites.google.com/view/...`) without the Apps Script warning banner.
+  - **GitHub Pages wrapper (`docs/index.html`)**: Included in this repo as a full-screen wrapper (with a fallback direct link if sign-in is blocked). To enable it, go to **Repo Settings → Pages → Deploy from a branch**, select **`main`** and folder **`/docs`**, and click **Save** (publishes at `https://<username>.github.io/<repo>/`). If your deployment URL ever changes, update the `/exec` URL in `docs/index.html`.
+  - **Multi-account / cookie note**: When embedding a `USER_ACCESSING` Apps Script app in either Google Sites or GitHub Pages, users signed into multiple Google accounts in the same browser (or blocking third-party cookies) may see a blank embed — using a single-account browser profile or opening the direct `/exec` URL fixes it.
+  - **Phone Home Screen**: Open the link once and tap **Add to Home Screen** (iOS/Android) for an app-like icon.
 
 ---
 
