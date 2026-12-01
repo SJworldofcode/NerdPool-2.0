@@ -1,0 +1,18 @@
+# Local SQLite database and exported CSVs (contain personal emails/history)
+np_data.db
+*.db
+export/
+
+# IDE and OS files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Clasp script binding (keep local; see README.md for setup)
+.clasp.json
+
+# Python / Node caches
+__pycache__/
+*.pyc
+node_modules/

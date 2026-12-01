@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>NerdPool</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --panel: #15171d;
+      --text: #e6e8ee;
+      --muted: #97a3b6;
+      --accent: #4f8cff;
+      --accent-2: #2a6cf6;
+      --danger: #ff6b6b;
+      --ok: #24c38b;
+      --warn: #f6c042;
+      --card: #1b1e27;
+      --border: #2a2f3a;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 0 -100px, #172033 0%, #0b0c10 50%);
+      background-color: var(--bg);
+      background-attachment: fixed;
+    }
+
+    .wrap { max-width: 760px; margin: 0 auto; padding: 14px 14px 56px; }
+
+    /* Frosted Navbar matching original Flask UI */
+    .navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(15, 17, 23, .7);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 10px;
+      margin-bottom: 14px;
+    }
+    .nav-left { display: flex; align-items: center; gap: 8px; }
+    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .burger {
+      display: none;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 1rem;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    .burger:hover { background: #1f2430; }
+
+    .brand {
+      font-weight: 700;
+      letter-spacing: .2px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: .85rem;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      font-size: .95rem;
+      font-weight: 500;
+      text-align: center;
+      text-decoration: none;
+    }
+    .btn:hover:not(:disabled) { background: #1f2430; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(180deg, var(--accent), var(--accent-2));
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.07); }
+    .btn-secondary { background: #232734; }
+    .btn-sm { padding: 5px 10px; font-size: .9rem; border-radius: 8px; }
+    .btn-nav-active {
+      border-color: var(--accent);
+      color: #fff;
+      background: rgba(79, 140, 255, .18);
+    }
+
+    @media (max-width: 720px) {
+      .nav-links {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+      }
+      .nav-links.show { display: flex; }
+      .nav-links .btn, .nav-links .form-select { width: 100%; text-align: left; }
+      .burger { display: inline-block; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .context-header {
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .context-label { color: var(--muted); font-size: .9rem; margin-bottom: 2px; }
+    .context-name { font-size: 1.15rem; font-weight: 600; color: var(--accent); }
+
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+    .form-label { display: block; color: var(--muted); font-size: .92rem; margin-bottom: 6px; }
+    .form-control, .form-select, input[type="date"] {
+      width: 100%;
+      background: #12141a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: .95rem;
+      color-scheme: dark;
+    }
+    .form-select { cursor: pointer; }
+
+    /* Tables matching Flask styling */
+    .table-scroll {
+      overflow: auto;
+      max-height: 70vh;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #12141a;
+    }
+    .table { width: 100%; border-collapse: collapse; }
+    .table th, .table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .table tbody tr:last-child td { border-bottom: 0; }
+    .table thead th {
+      position: sticky;
+      top: 0;
+      background: #12141a;
+      z-index: 1;
+      text-align: left;
+      font-weight: 700;
+      font-size: .95rem;
+    }
+
+    /* Callouts with 5px left accent bar matching screenshot */
+    .callout {
+      border: 1px solid var(--border);
+      border-left-width: 5px;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      background: #12141a;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+      font-size: 1rem;
+    }
+    .callout-info {
+      border-left-color: var(--accent);
+      background: linear-gradient(180deg, rgba(79, 140, 255, .14), rgba(18, 20, 26, 1));
+    }
+    .callout-success {
+      border-left-color: var(--ok);
+      background: linear-gradient(180deg, rgba(36, 195, 139, .14), rgba(18, 20, 26, 1));
+    }
+    .callout-danger {
+      border-left-color: var(--danger);
+      background: linear-gradient(180deg, rgba(255, 107, 107, .14), rgba(18, 20, 26, 1));
+    }
+    .callout-warn {
+      border-left-color: var(--warn);
+      background: linear-gradient(180deg, rgba(246, 192, 66, .14), rgba(18, 20, 26, 1));
+    }
+
+    .flash {
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: .92rem;
+    }
+    .flash-info { background: rgba(79, 140, 255, .14); border: 1px solid #3b6bd8; color: var(--text); }
+    .flash-error { background: rgba(255, 107, 107, .14); border: 1px solid var(--danger); color: #ffb3b3; }
+
+    .muted { color: var(--muted); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: .82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #141821;
+      color: var(--muted);
+    }
+    .role-D { color: var(--ok); font-weight: 700; }
+    .role-R { color: var(--text); }
+    .role-O { color: var(--muted); opacity: .55; }
+
+    /* History filter & stats layout */
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat-card {
+      background: #12141a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .stat-name { font-weight: 600; font-size: .92rem; margin-bottom: 4px; }
+    .stat-counts { font-size: .82rem; color: var(--muted); display: flex; gap: 8px; }
+    .stat-counts strong { color: var(--text); }
+
+    .day-link {
+      color: var(--accent);
+      cursor: pointer;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .day-link:hover { text-decoration: underline; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Navbar -->
+    <div class="navbar">
+      <div class="nav-left">
+        <button class="burger" id="burgerBtn" aria-label="menu" onclick="toggleNav()">&#9776;</button>
+        <div class="brand" onclick="switchPage('today')">NerdPool</div>
+      </div>
+
+      <div class="nav-links" id="navLinks">
+        <select id="poolSelector" class="form-select hidden" style="width:auto; min-width:140px; padding:5px 28px 5px 10px; font-size:.9rem;" onchange="onPoolChange()"></select>
+        <button class="btn btn-sm btn-nav-active" id="nav-btn-today" onclick="switchPage('today')">Schedule</button>
+        <button class="btn btn-sm" id="nav-btn-history" onclick="switchPage('history')">History</button>
+        <span class="pill hidden" id="userPill"></span>
+      </div>
+    </div>
+
+    <div id="flashStatus"></div>
+
+    <!-- Unauthorized / Empty State -->
+    <div id="view-auth-error" class="card hidden">
+      <div class="callout callout-danger" style="margin-top:0;">
+        <div style="font-weight:700; margin-bottom:6px;">Access Restricted</div>
+        <div id="authErrorMsg" class="muted"></div>
+      </div>
+    </div>
+
+    <!-- SCHEDULE VIEW (Matches Flask Screenshot) -->
+    <div id="view-today" class="page-pane">
+      <div class="card">
+        <div class="context-header">
+          <div class="context-label">Displaying data for</div>
+          <div class="context-name" id="schedulePoolName">Loading...</div>
+        </div>
+
+        <div class="form-row">
+          <div style="min-width: 185px; flex: 1 1 185px; max-width: 240px;">
+            <label class="form-label" for="dayInput">Select Date</label>
+            <input class="form-control" type="date" id="dayInput">
+          </div>
+          <div>
+            <button id="saveBtn" class="btn btn-primary" onclick="saveActiveRoles()">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th style="width: 165px; text-align: center;">Status</th>
+              <th style="text-align: right; width: 85px;">Credits</th>
+            </tr>
+          </thead>
+          <tbody id="rosterTableBody">
+            <tr><td colspan="3" class="muted">Loading schedule...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="driverEngineCallout"></div>
+    </div>
+
+    <!-- HISTORY VIEW (1 Row Per Day + D/R/O Stats) -->
+    <div id="view-history" class="page-pane hidden">
+      <div class="card">
+        <div class="context-header">
+          <div class="context-label">Displaying data for</div>
+          <div class="context-name" id="historyPoolName">Loading...</div>
+        </div>
+
+        <div class="filter-grid">
+          <div>
+            <label class="form-label" for="filterStart">From</label>
+            <input class="form-control" type="date" id="filterStart" onchange="applyHistoryFilters()">
+          </div>
+          <div>
+            <label class="form-label" for="filterEnd">To</label>
+            <input class="form-control" type="date" id="filterEnd" onchange="applyHistoryFilters()">
+          </div>
+        </div>
+
+        <div class="form-row" style="gap:6px;">
+          <button class="btn btn-sm btn-secondary" onclick="setHistoryPreset(30)">Past 30d</button>
+          <button class="btn btn-sm btn-secondary" onclick="setHistoryPreset(90)">Past 90d</button>
+          <button class="btn btn-sm btn-secondary" onclick="setHistoryPreset('year')">This Year</button>
+          <button class="btn btn-sm btn-secondary" onclick="setHistoryPreset('all')">All Time</button>
+        </div>
+      </div>
+
+      <!-- Member D / R / O Stats -->
+      <div id="historyStatsBar" class="stats-grid"></div>
+
+      <!-- 1 Row Per Day Table -->
+      <div class="table-scroll" style="max-height: 62vh;">
+        <table class="table">
+          <thead id="historyTableHead">
+            <tr><th>Date</th></tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <tr><td class="muted">Loading history...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const STORAGE_POOL_KEY = "nerdpool_selected_pool_id";
+  const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  let state = {
+    pools: [],
+    selectedPoolId: "",
+    activePage: "today",
+    historyCache: null,
+    historyPoolId: ""
+  };
+
+  function getLocalTodayStr() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function toggleNav() {
+    document.getElementById("navLinks").classList.toggle("show");
+  }
+
+  function closeNav() {
+    document.getElementById("navLinks").classList.remove("show");
+  }
+
+  let flashTimer = null;
+  function showFlash(msg, type = "info") {
+    const target = document.getElementById("flashStatus");
+    target.innerHTML = `<div class="flash flash-${type}">${escapeHtml(msg)}</div>`;
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { target.innerHTML = ""; }, 4000);
+  }
+
+  function switchPage(pageId) {
+    state.activePage = pageId;
+    closeNav();
+
+    document.getElementById("view-today").classList.toggle("hidden", pageId !== "today");
+    document.getElementById("view-history").classList.toggle("hidden", pageId !== "history");
+
+    document.getElementById("nav-btn-today").classList.toggle("btn-nav-active", pageId === "today");
+    document.getElementById("nav-btn-history").classList.toggle("btn-nav-active", pageId === "history");
+
+    if (pageId === "today") {
+      loadActiveDayState();
+    } else if (pageId === "history") {
+      loadHistoryState();
+    }
+  }
+
+  function jumpToDate(dayStr) {
+    document.getElementById("dayInput").value = dayStr;
+    switchPage("today");
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const todayStr = getLocalTodayStr();
+    const dayInput = document.getElementById("dayInput");
+    dayInput.value = todayStr;
+    dayInput.addEventListener("change", loadActiveDayState);
+
+    let preferredPool = "";
+    try {
+      preferredPool = localStorage.getItem(STORAGE_POOL_KEY) || "";
+    } catch (e) {}
+
+    google.script.run
+      .withSuccessHandler(onBootstrapSuccess)
+      .withFailureHandler(function (err) {
+        showAuthError("Failed to initialize app: " + (err && err.message ? err.message : err));
+      })
+      .getInitialState(preferredPool, todayStr);
+  });
+
+  function showAuthError(msg) {
+    document.getElementById("view-today").classList.add("hidden");
+    document.getElementById("view-history").classList.add("hidden");
+    document.getElementById("view-auth-error").classList.remove("hidden");
+    document.getElementById("authErrorMsg").textContent = msg;
+  }
+
+  function onBootstrapSuccess(res) {
+    if (!res || !res.authorized) {
+      showAuthError((res && res.message) || "You are not authorized to access NerdPool.");
+      return;
+    }
+
+    if (res.member && res.member.name) {
+      const pill = document.getElementById("userPill");
+      pill.textContent = res.member.name;
+      pill.classList.remove("hidden");
+    }
+
+    state.pools = res.pools || [];
+    if (state.pools.length === 0) {
+      showAuthError("You are signed in as " + res.email + ", but you do not belong to any active carpools yet.");
+      return;
+    }
+
+    state.selectedPoolId = res.selectedPoolId || state.pools[0].id;
+    buildPoolSelector(state.pools, state.selectedPoolId);
+
+    if (res.dayContext) {
+      renderDayContext(res.dayContext);
+    } else {
+      loadActiveDayState();
+    }
+  }
+
+  function buildPoolSelector(pools, selectedId) {
+    const sel = document.getElementById("poolSelector");
+    sel.innerHTML = pools
+      .map(p => `<option value="${escapeHtml(p.id)}" ${p.id === selectedId ? "selected" : ""}>${escapeHtml(p.name)}</option>`)
+      .join("");
+
+    // Only show dropdown in navbar if user belongs to more than 1 carpool (matches Flask)
+    sel.classList.toggle("hidden", pools.length <= 1);
+  }
+
+  function onPoolChange() {
+    const newPoolId = document.getElementById("poolSelector").value;
+    state.selectedPoolId = newPoolId;
+    state.historyCache = null;
+    state.historyPoolId = "";
+    closeNav();
+
+    try {
+      localStorage.setItem(STORAGE_POOL_KEY, newPoolId);
+    } catch (e) {}
+
+    if (state.activePage === "today") {
+      loadActiveDayState();
+    } else {
+      loadHistoryState();
+    }
+  }
+
+  function loadActiveDayState() {
+    const poolId = state.selectedPoolId;
+    const targetDate = document.getElementById("dayInput").value;
+    if (!poolId || !targetDate) return;
+
+    document.getElementById("rosterTableBody").innerHTML =
+      '<tr><td colspan="3" class="muted">Loading...</td></tr>';
+
+    google.script.run
+      .withSuccessHandler(renderDayContext)
+      .withFailureHandler(function (err) {
+        showFlash("Error loading schedule: " + (err && err.message ? err.message : err), "error");
+      })
+      .fetchDayContext(poolId, targetDate);
+  }
+
+  function renderDayContext(ctx) {
+    if (!ctx) return;
+
+    document.getElementById("schedulePoolName").textContent = ctx.poolName || "";
+    renderRosterRows(ctx.members || [], ctx.roles || {}, ctx.credits || {});
+    renderEngineCallout(ctx.suggestion);
+  }
+
+  function renderRosterRows(members, roles, credits) {
+    const tbody = document.getElementById("rosterTableBody");
+    if (!members.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="muted">No active members in this NerdPool.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = members.map(m => {
+      const currentRole = roles[m.id] || "R";
+      const creditVal = credits[m.id] !== undefined ? credits[m.id] : 0;
+      return `
+        <tr>
+          <td>${escapeHtml(m.name)}</td>
+          <td>
+            <select class="form-select status-select" data-member-id="${escapeHtml(m.id)}" onchange="onRoleSelectChange(this)">
+              <option value="D" ${currentRole === "D" ? "selected" : ""}>Driver</option>
+              <option value="R" ${currentRole === "R" ? "selected" : ""}>Rider</option>
+              <option value="O" ${currentRole === "O" ? "selected" : ""}>Off</option>
+            </select>
+          </td>
+          <td style="text-align:right;"><span class="muted">${creditVal}</span></td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function onRoleSelectChange(changedSelect) {
+    // Enforce at most one Driver per day: setting someone to Driver switches any prior Driver to Rider
+    if (changedSelect.value === "D") {
+      document.querySelectorAll(".status-select").forEach(sel => {
+        if (sel !== changedSelect && sel.value === "D") {
+          sel.value = "R";
+        }
+      });
+    }
+  }
+
+  function renderEngineCallout(suggestion) {
+    const box = document.getElementById("driverEngineCallout");
+    if (!suggestion || suggestion.status === "no_carpool") {
+      box.innerHTML = `<div class="callout callout-danger"><strong>No NerdPool Today.</strong></div>`;
+      return;
+    }
+    if (suggestion.status === "multiple_drivers") {
+      box.innerHTML = `<div class="callout callout-warn"><strong>Multiple drivers selected</strong> (${escapeHtml(suggestion.name)}). Credits only count days with 1 driver.</div>`;
+      return;
+    }
+    if (suggestion.status === "explicit") {
+      box.innerHTML = `<div class="callout callout-success"><strong>${escapeHtml(suggestion.name)}</strong> is driving.</div>`;
+      return;
+    }
+    box.innerHTML = `<div class="callout callout-info"><strong>${escapeHtml(suggestion.name)}</strong> should drive.</div>`;
+  }
+
+  function saveActiveRoles() {
+    const poolId = state.selectedPoolId;
+    const targetDate = document.getElementById("dayInput").value;
+    if (!poolId || !targetDate) return;
+
+    const payload = {};
+    document.querySelectorAll(".status-select").forEach(sel => {
+      payload[sel.getAttribute("data-member-id")] = sel.value;
+    });
+
+    const saveBtn = document.getElementById("saveBtn");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+
+    google.script.run
+      .withSuccessHandler(function (refreshedCtx) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save";
+        state.historyCache = null; // Invalidate history cache after write
+        renderDayContext(refreshedCtx);
+        if (refreshedCtx && refreshedCtx.changedCount === 0) {
+          showFlash("No changes to save.", "info");
+        } else {
+          showFlash("Saved.", "info");
+        }
+      })
+      .withFailureHandler(function (err) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save";
+        showFlash("Error saving: " + (err && err.message ? err.message : err), "error");
+      })
+      .commitDayRoles(poolId, targetDate, payload);
+  }
+
+  // ==================== HISTORY VIEW ====================
+
+  function loadHistoryState() {
+    const poolId = state.selectedPoolId;
+    if (!poolId) return;
+
+    if (state.historyCache && state.historyPoolId === poolId) {
+      applyHistoryFilters();
+      return;
+    }
+
+    document.getElementById("historyTableBody").innerHTML =
+      '<tr><td colspan="6" class="muted">Loading history...</td></tr>';
+
+    google.script.run
+      .withSuccessHandler(function (data) {
+        state.historyCache = data;
+        state.historyPoolId = poolId;
+        document.getElementById("historyPoolName").textContent = data.poolName || "";
+
+        // Default to Past 30d on first load if no filter set yet
+        if (!document.getElementById("filterStart").value && !document.getElementById("filterEnd").value) {
+          setHistoryPreset(30);
+        } else {
+          applyHistoryFilters();
+        }
+      })
+      .withFailureHandler(function (err) {
+        showFlash("Error loading history: " + (err && err.message ? err.message : err), "error");
+      })
+      .fetchPoolHistory(poolId);
+  }
+
+  function setHistoryPreset(preset) {
+    const startEl = document.getElementById("filterStart");
+    const endEl = document.getElementById("filterEnd");
+    const now = new Date();
+
+    if (preset === "all") {
+      startEl.value = "";
+      endEl.value = "";
+    } else if (preset === "year") {
+      startEl.value = `${now.getFullYear()}-01-01`;
+      endEl.value = "";
+    } else {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(preset));
+      const y = start.getFullYear();
+      const m = String(start.getMonth() + 1).padStart(2, "0");
+      const d = String(start.getDate()).padStart(2, "0");
+      startEl.value = `${y}-${m}-${d}`;
+      endEl.value = "";
+    }
+    applyHistoryFilters();
+  }
+
+  function formatHistoryDate(dayStr) {
+    const parts = dayStr.split("-");
+    if (parts.length !== 3) return dayStr;
+    const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    const dow = WEEKDAYS[dt.getDay()] || "";
+    return `${dow} ${parts[1]}/${parts[2]}/${parts[0].slice(2)}`;
+  }
+
+  function applyHistoryFilters() {
+    const data = state.historyCache;
+    if (!data) return;
+
+    const startVal = document.getElementById("filterStart").value;
+    const endVal = document.getElementById("filterEnd").value;
+    const members = data.members || [];
+
+    const filteredDays = (data.days || []).filter(row => {
+      if (startVal && row.day < startVal) return false;
+      if (endVal && row.day > endVal) return false;
+      return true;
+    });
+
+    // Render Member D/R/O Stats for the filtered timeframe
+    const statsByMember = {};
+    members.forEach(m => { statsByMember[m.id] = { D: 0, R: 0, O: 0 }; });
+
+    filteredDays.forEach(row => {
+      members.forEach(m => {
+        const role = row.roles[m.id];
+        if (role && statsByMember[m.id][role] !== undefined) {
+          statsByMember[m.id][role]++;
+        }
+      });
+    });
+
+    const statsBar = document.getElementById("historyStatsBar");
+    statsBar.innerHTML = members.map(m => {
+      const s = statsByMember[m.id];
+      return `
+        <div class="stat-card">
+          <div class="stat-name">${escapeHtml(m.name)}</div>
+          <div class="stat-counts">
+            <span>D: <strong style="color:var(--ok);">${s.D}</strong></span>
+            <span>R: <strong>${s.R}</strong></span>
+            <span>O: <strong class="muted">${s.O}</strong></span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // Render 1-row-per-day table header
+    const thead = document.getElementById("historyTableHead");
+    thead.innerHTML = `
+      <tr>
+        <th>Date</th>
+        ${members.map(m => `<th style="text-align:center;">${escapeHtml(m.name)}</th>`).join("")}
+      </tr>
+    `;
+
+    const tbody = document.getElementById("historyTableBody");
+    if (!filteredDays.length) {
+      tbody.innerHTML = `<tr><td colspan="${1 + members.length}" class="muted">No matching entries.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filteredDays.map(row => {
+      const cells = members.map(m => {
+        const role = row.roles[m.id] || "";
+        return `<td style="text-align:center;" class="role-${escapeHtml(role)}">${escapeHtml(role)}</td>`;
+      }).join("");
+
+      return `
+        <tr>
+          <td><span class="day-link" onclick="jumpToDate('${escapeHtml(row.day)}')">${escapeHtml(formatHistoryDate(row.day))}</span></td>
+          ${cells}
+        </tr>
+      `;
+    }).join("");
+  }
+</script>
+</body>
+</html>
