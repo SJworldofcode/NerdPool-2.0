@@ -8,12 +8,15 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 const {
   normalizeDateStr,
   isTruthyFlag,
   computeCreditsPure,
   findLastDriverPure,
-  computeDaySummaryPure
+  computeDaySummaryPure,
+  getClientEngineSource_,
+  safeJsonForHtml_
 } = require("../Code.js");
 
 function testUnitEdgeCases() {
@@ -91,7 +94,15 @@ function testUnitEdgeCases() {
   const soloSummary = computeDaySummaryPure(members, soloEntries, "2026-05-05", "2026-05-05");
   assert.strictEqual(soloSummary.suggestion.status, "no_carpool");
 
-  console.log("PASS: Unit edge-case tests");
+  // 6. Verify injected client engine evaluates cleanly in isolated sandbox & escapes HTML safely
+  assert.ok(!safeJsonForHtml_({ html: "</script>" }).includes("</script>"));
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(getClientEngineSource_(), sandbox);
+  const clientTie = sandbox.computeDaySummaryPure(members, tieEntries, "2026-05-03", "2026-05-03");
+  assert.strictEqual(clientTie.suggestion.name, "Christian");
+
+  console.log("PASS: Unit edge-case & client-engine hydration tests");
 }
 
 function parseCsv(filePath) {

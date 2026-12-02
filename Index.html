@@ -279,6 +279,7 @@
         <select id="poolSelector" class="form-select hidden" style="width:auto; min-width:140px; padding:5px 28px 5px 10px; font-size:.9rem;" onchange="onPoolChange()"></select>
         <button class="btn btn-sm btn-nav-active" id="nav-btn-today" onclick="switchPage('today')">Schedule</button>
         <button class="btn btn-sm" id="nav-btn-history" onclick="switchPage('history')">History</button>
+        <button class="btn btn-sm btn-secondary" id="nav-btn-refresh" onclick="refreshActivePool()" title="Refresh latest data from Google Sheets">&#8635; Refresh</button>
         <span class="pill hidden" id="userPill"></span>
       </div>
     </div>
@@ -375,6 +376,11 @@
   </div>
 
 <script>
+  // Server-hydrated initial payload + shared pure engine from Code.js (0 ms date & history switching)
+  window.__INITIAL_STATE__ = <?!= initialStateJson ?>;
+  <?!= clientEngineJs ?>
+</script>
+<script>
   const STORAGE_POOL_KEY = "nerdpool_selected_pool_id";
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -382,7 +388,8 @@
     pools: [],
     selectedPoolId: "",
     activePage: "today",
-    historyCache: null,
+    bundleCache: {},      // poolId -> { poolId, poolName, today, members, entries: [{day, memberId, role}] }
+    historyCache: null,   // derived { poolName, members, days } for active pool
     historyPoolId: ""
   };
 
@@ -401,6 +408,35 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function expandPoolBundle(rawBundle) {
+    if (!rawBundle) return null;
+    const entries = (rawBundle.entries || []).map(e =>
+      Array.isArray(e) ? { day: e[0], memberId: e[1], role: e[2] } : e
+    );
+    return {
+      poolId: rawBundle.poolId,
+      poolName: rawBundle.poolName,
+      today: rawBundle.today || getLocalTodayStr(),
+      members: rawBundle.members || [],
+      entries: entries
+    };
+  }
+
+  function storePoolBundle(rawBundle) {
+    const bundle = expandPoolBundle(rawBundle);
+    if (!bundle) return null;
+    state.bundleCache[bundle.poolId] = bundle;
+    if (state.historyPoolId === bundle.poolId) {
+      state.historyCache = null;
+      state.historyPoolId = "";
+    }
+    return bundle;
+  }
+
+  function getActiveBundle() {
+    return state.bundleCache[state.selectedPoolId] || null;
   }
 
   function toggleNav() {
@@ -430,9 +466,9 @@
     document.getElementById("nav-btn-history").classList.toggle("btn-nav-active", pageId === "history");
 
     if (pageId === "today") {
-      loadActiveDayState();
+      renderCurrentDayInstant();
     } else if (pageId === "history") {
-      loadHistoryState();
+      renderHistoryInstant();
     }
   }
 
@@ -445,7 +481,12 @@
     const todayStr = getLocalTodayStr();
     const dayInput = document.getElementById("dayInput");
     dayInput.value = todayStr;
-    dayInput.addEventListener("change", loadActiveDayState);
+    dayInput.addEventListener("change", renderCurrentDayInstant);
+
+    if (window.__INITIAL_STATE__) {
+      onBootstrapSuccess(window.__INITIAL_STATE__);
+      return;
+    }
 
     let preferredPool = "";
     try {
@@ -485,13 +526,23 @@
       return;
     }
 
-    state.selectedPoolId = res.selectedPoolId || state.pools[0].id;
+    if (res.poolBundle) {
+      storePoolBundle(res.poolBundle);
+    }
+
+    let preferredPool = "";
+    try {
+      preferredPool = localStorage.getItem(STORAGE_POOL_KEY) || "";
+    } catch (e) {}
+
+    const hasPreferred = preferredPool && state.pools.some(p => p.id === preferredPool);
+    state.selectedPoolId = hasPreferred ? preferredPool : (res.selectedPoolId || state.pools[0].id);
     buildPoolSelector(state.pools, state.selectedPoolId);
 
-    if (res.dayContext) {
-      renderDayContext(res.dayContext);
+    if (getActiveBundle()) {
+      renderCurrentDayInstant();
     } else {
-      loadActiveDayState();
+      fetchAndRenderPool(state.selectedPoolId);
     }
   }
 
@@ -516,35 +567,55 @@
       localStorage.setItem(STORAGE_POOL_KEY, newPoolId);
     } catch (e) {}
 
-    if (state.activePage === "today") {
-      loadActiveDayState();
+    if (getActiveBundle()) {
+      if (state.activePage === "today") renderCurrentDayInstant();
+      else renderHistoryInstant();
     } else {
-      loadHistoryState();
+      fetchAndRenderPool(newPoolId);
     }
   }
 
-  function loadActiveDayState() {
-    const poolId = state.selectedPoolId;
-    const targetDate = document.getElementById("dayInput").value;
-    if (!poolId || !targetDate) return;
+  function fetchAndRenderPool(poolId, isManualRefresh = false) {
+    if (!poolId) return;
+    const refreshBtn = document.getElementById("nav-btn-refresh");
+    if (refreshBtn) refreshBtn.disabled = true;
 
-    document.getElementById("rosterTableBody").innerHTML =
-      '<tr><td colspan="3" class="muted">Loading...</td></tr>';
+    if (!getActiveBundle()) {
+      document.getElementById("rosterTableBody").innerHTML =
+        '<tr><td colspan="3" class="muted">Loading...</td></tr>';
+    }
 
     google.script.run
-      .withSuccessHandler(renderDayContext)
-      .withFailureHandler(function (err) {
-        showFlash("Error loading schedule: " + (err && err.message ? err.message : err), "error");
+      .withSuccessHandler(function (rawBundle) {
+        if (refreshBtn) refreshBtn.disabled = false;
+        storePoolBundle(rawBundle);
+        if (state.activePage === "today") renderCurrentDayInstant();
+        else renderHistoryInstant();
+        if (isManualRefresh) showFlash("Refreshed.", "info");
       })
-      .fetchDayContext(poolId, targetDate);
+      .withFailureHandler(function (err) {
+        if (refreshBtn) refreshBtn.disabled = false;
+        showFlash("Error loading data: " + (err && err.message ? err.message : err), "error");
+      })
+      .fetchPoolBundle(poolId);
   }
 
-  function renderDayContext(ctx) {
-    if (!ctx) return;
+  function refreshActivePool() {
+    closeNav();
+    fetchAndRenderPool(state.selectedPoolId, true);
+  }
 
-    document.getElementById("schedulePoolName").textContent = ctx.poolName || "";
-    renderRosterRows(ctx.members || [], ctx.roles || {}, ctx.credits || {});
-    renderEngineCallout(ctx.suggestion);
+  function renderCurrentDayInstant() {
+    const bundle = getActiveBundle();
+    const targetDate = document.getElementById("dayInput").value;
+    if (!bundle || !targetDate) return;
+
+    const todayStr = bundle.today || getLocalTodayStr();
+    const summary = computeDaySummaryPure(bundle.members, bundle.entries, targetDate, todayStr);
+
+    document.getElementById("schedulePoolName").textContent = bundle.poolName || "";
+    renderRosterRows(bundle.members, summary.roles, summary.credits);
+    renderEngineCallout(summary.suggestion);
   }
 
   function renderRosterRows(members, roles, credits) {
@@ -616,12 +687,14 @@
     saveBtn.textContent = "Saving...";
 
     google.script.run
-      .withSuccessHandler(function (refreshedCtx) {
+      .withSuccessHandler(function (res) {
         saveBtn.disabled = false;
         saveBtn.textContent = "Save";
-        state.historyCache = null; // Invalidate history cache after write
-        renderDayContext(refreshedCtx);
-        if (refreshedCtx && refreshedCtx.changedCount === 0) {
+        if (res && res.poolBundle) {
+          storePoolBundle(res.poolBundle);
+          renderCurrentDayInstant();
+        }
+        if (res && res.changedCount === 0) {
           showFlash("No changes to save.", "info");
         } else {
           showFlash("Saved.", "info");
@@ -635,37 +708,43 @@
       .commitDayRoles(poolId, targetDate, payload);
   }
 
-  // ==================== HISTORY VIEW ====================
+  // ==================== HISTORY VIEW (0 ms from local poolBundle) ====================
 
-  function loadHistoryState() {
-    const poolId = state.selectedPoolId;
-    if (!poolId) return;
+  function buildHistoryFromBundle(bundle) {
+    const byDay = {};
+    for (let i = 0; i < bundle.entries.length; i++) {
+      const e = bundle.entries[i];
+      if (!byDay[e.day]) byDay[e.day] = {};
+      byDay[e.day][e.memberId] = e.role;
+    }
+    const sortedDays = Object.keys(byDay).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+    return {
+      poolId: bundle.poolId,
+      poolName: bundle.poolName,
+      members: bundle.members,
+      days: sortedDays.map(d => ({ day: d, roles: byDay[d] }))
+    };
+  }
 
-    if (state.historyCache && state.historyPoolId === poolId) {
-      applyHistoryFilters();
+  function renderHistoryInstant() {
+    const bundle = getActiveBundle();
+    if (!bundle) {
+      fetchAndRenderPool(state.selectedPoolId);
       return;
     }
 
-    document.getElementById("historyTableBody").innerHTML =
-      '<tr><td colspan="6" class="muted">Loading history...</td></tr>';
+    if (!state.historyCache || state.historyPoolId !== bundle.poolId) {
+      state.historyCache = buildHistoryFromBundle(bundle);
+      state.historyPoolId = bundle.poolId;
+    }
 
-    google.script.run
-      .withSuccessHandler(function (data) {
-        state.historyCache = data;
-        state.historyPoolId = poolId;
-        document.getElementById("historyPoolName").textContent = data.poolName || "";
+    document.getElementById("historyPoolName").textContent = state.historyCache.poolName || "";
 
-        // Default to Past 30d on first load if no filter set yet
-        if (!document.getElementById("filterStart").value && !document.getElementById("filterEnd").value) {
-          setHistoryPreset(30);
-        } else {
-          applyHistoryFilters();
-        }
-      })
-      .withFailureHandler(function (err) {
-        showFlash("Error loading history: " + (err && err.message ? err.message : err), "error");
-      })
-      .fetchPoolHistory(poolId);
+    if (!document.getElementById("filterStart").value && !document.getElementById("filterEnd").value) {
+      setHistoryPreset(30);
+    } else {
+      applyHistoryFilters();
+    }
   }
 
   function setHistoryPreset(preset) {

@@ -480,7 +480,7 @@ function getPoolEntries_(ss, poolId) {
   return entries;
 }
 
-function buildDayContext_(ss, identity, poolId, targetDateStr) {
+function buildPoolBundle_(ss, identity, poolId) {
   var cleanPoolId = String(poolId).trim();
   var poolObj = null;
   for (var i = 0; i < identity.pools.length; i++) {
@@ -494,18 +494,37 @@ function buildDayContext_(ss, identity, poolId, targetDateStr) {
   }
 
   var todayStr = getTodayStr_(ss);
-  var targetDateClean = normalizeDateStr(targetDateStr) || todayStr;
-
   var members = getPoolMembers_(cleanPoolId, identity.allMembers, identity.allMemberships);
   var poolEntries = getPoolEntries_(ss, cleanPoolId);
-  var summary = computeDaySummaryPure(members, poolEntries, targetDateClean, todayStr);
+
+  // Compact [day, memberId, role] tuples minimize payload size (~18 KB for 900+ rows)
+  var compactEntries = poolEntries.map(function (e) {
+    return [e.day, e.memberId, e.role];
+  });
 
   return {
     poolId: cleanPoolId,
     poolName: poolObj.name,
-    selectedDate: targetDateClean,
     today: todayStr,
     members: members,
+    entries: compactEntries
+  };
+}
+
+function buildDayContext_(ss, identity, poolId, targetDateStr) {
+  var bundle = buildPoolBundle_(ss, identity, poolId);
+  var targetDateClean = normalizeDateStr(targetDateStr) || bundle.today;
+  var expandedEntries = bundle.entries.map(function (e) {
+    return { day: e[0], memberId: e[1], role: e[2] };
+  });
+  var summary = computeDaySummaryPure(bundle.members, expandedEntries, targetDateClean, bundle.today);
+
+  return {
+    poolId: bundle.poolId,
+    poolName: bundle.poolName,
+    selectedDate: targetDateClean,
+    today: bundle.today,
+    members: bundle.members,
     roles: summary.roles,
     credits: summary.credits,
     suggestion: summary.suggestion,
@@ -513,23 +532,60 @@ function buildDayContext_(ss, identity, poolId, targetDateStr) {
   };
 }
 
+function safeJsonForHtml_(obj) {
+  return JSON.stringify(obj).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
+/**
+ * Serializes the exact pure business-logic functions for client-side execution
+ * so date switching and History filtering happen in 0 ms with zero logic drift.
+ */
+function getClientEngineSource_() {
+  return [
+    "var VALID_ROLES = { D: true, R: true, O: true };",
+    computeCreditsPure.toString(),
+    findLastDriverPure.toString(),
+    computeDaySummaryPure.toString()
+  ].join("\n");
+}
+
 // ============================================================================
 // PUBLIC APPS SCRIPT ENDPOINTS (Called from Index.html via google.script.run)
 // ============================================================================
 
 /**
- * Web App entry point.
+ * Web App entry point with server-side initial state hydration.
+ * Eliminates the extra post-load google.script.run round-trip on first paint.
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile("Index")
+  var template = HtmlService.createTemplateFromFile("Index");
+  var initialState;
+  try {
+    initialState = getInitialState("", "");
+  } catch (err) {
+    initialState = {
+      authorized: false,
+      email: "",
+      message: "Failed to initialize app: " + (err && err.message ? err.message : String(err)),
+      pools: [],
+      today: "",
+      poolBundle: null
+    };
+  }
+
+  template.initialStateJson = safeJsonForHtml_(initialState);
+  template.clientEngineJs = getClientEngineSource_();
+
+  return template
+    .evaluate()
     .setTitle("NerdPool")
     .addMetaTag("viewport", "width=device-width, initial-scale=1")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 /**
- * Single-round-trip bootstrap for faster mobile load:
- * Checks Google Sign-In identity AND fetches the initial day schedule.
+ * Single-round-trip bootstrap: checks Google Sign-In identity AND fetches
+ * the selected pool's compact data bundle for instant client-side navigation.
  */
 function getInitialState(preferredPoolId, targetDateStr) {
   var ss = getSpreadsheet_();
@@ -543,7 +599,7 @@ function getInitialState(preferredPoolId, targetDateStr) {
       message: identity.message,
       pools: [],
       today: todayStr,
-      dayContext: null
+      poolBundle: null
     };
   }
 
@@ -554,7 +610,7 @@ function getInitialState(preferredPoolId, targetDateStr) {
       member: identity.member,
       pools: [],
       today: todayStr,
-      dayContext: null
+      poolBundle: null
     };
   }
 
@@ -569,7 +625,7 @@ function getInitialState(preferredPoolId, targetDateStr) {
     }
   }
 
-  var dayContext = buildDayContext_(ss, identity, chosenPoolId, targetDateStr || todayStr);
+  var poolBundle = buildPoolBundle_(ss, identity, chosenPoolId);
 
   return {
     authorized: true,
@@ -578,8 +634,20 @@ function getInitialState(preferredPoolId, targetDateStr) {
     pools: identity.pools,
     selectedPoolId: chosenPoolId,
     today: todayStr,
-    dayContext: dayContext
+    poolBundle: poolBundle
   };
+}
+
+/**
+ * Fetches the full compact bundle for a pool (used when switching pools or refreshing).
+ */
+function fetchPoolBundle(poolId) {
+  var ss = getSpreadsheet_();
+  var identity = resolveIdentity_(ss);
+  if (!identity.authorized) {
+    throw new Error(identity.message || "Unauthorized");
+  }
+  return buildPoolBundle_(ss, identity, poolId);
 }
 
 /**
@@ -762,9 +830,11 @@ function commitDayRoles(poolId, dateStr, payload) {
       SpreadsheetApp.flush();
     }
 
-    var refreshedContext = buildDayContext_(ss, identity, cleanPoolId, targetDateClean);
-    refreshedContext.changedCount = changedCount;
-    return refreshedContext;
+    var refreshedBundle = buildPoolBundle_(ss, identity, cleanPoolId);
+    return {
+      changedCount: changedCount,
+      poolBundle: refreshedBundle
+    };
   } finally {
     lock.releaseLock();
   }
@@ -826,6 +896,8 @@ if (typeof module !== "undefined" && module.exports) {
     isTruthyFlag: isTruthyFlag,
     computeCreditsPure: computeCreditsPure,
     findLastDriverPure: findLastDriverPure,
-    computeDaySummaryPure: computeDaySummaryPure
+    computeDaySummaryPure: computeDaySummaryPure,
+    getClientEngineSource_: getClientEngineSource_,
+    safeJsonForHtml_: safeJsonForHtml_
   };
 }
