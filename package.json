@@ -1,0 +1,16 @@
+{
+  "name": "nerdpool",
+  "version": "2.0.0",
+  "private": true,
+  "description": "NerdPool carpool scheduler: static UI in public/, serverless API in api/, Postgres storage.",
+  "scripts": {
+    "test": "node tests/verify_engine.js",
+    "import": "node scripts/import_csv.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}
