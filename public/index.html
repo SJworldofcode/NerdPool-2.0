@@ -252,7 +252,19 @@
   <section class="view" id="view-admin">
     <button class="btn ghost" id="adminBack" style="margin-bottom:6px">&#x2039; Me</button>
 
-    <div class="section-title">Carpool name</div>
+    <div class="section-title">Your carpools</div>
+    <div class="card" id="adminCarpools"></div>
+
+    <div class="section-title">New carpool</div>
+    <div class="card pad">
+      <div class="field-row">
+        <input class="field" id="newCarpoolName" placeholder="Carpool name" aria-label="New carpool name">
+        <button class="btn primary" id="adminCreateCarpool" style="flex:none;min-height:44px;padding:0 14px">Create</button>
+      </div>
+      <div class="muted" style="margin-top:8px">You become its first admin. Add people below after you open it.</div>
+    </div>
+
+    <div class="section-title">Current carpool name</div>
     <div class="card pad">
       <div class="field-row">
         <input class="field" id="adminPoolName" aria-label="Carpool name">
@@ -260,7 +272,7 @@
       </div>
     </div>
 
-    <div class="section-title">Members</div>
+    <div class="section-title">Members in this carpool</div>
     <div class="card" id="adminMembers"></div>
 
     <div class="section-title">Add person</div>
@@ -537,7 +549,8 @@
 
   function renderAll(animDir) {
     if (state.error) return;
-    $('#poolBtn').textContent = `${(state.pools.find(p => p.id === state.poolId) || {}).name || 'Carpool'} ▾`;
+    const cur = state.pools.find(p => p.id === state.poolId) || {};
+    $('#poolBtn').textContent = `${cur.name || 'Carpool'}${cur.carpoolActive === false ? ' (off)' : ''} ▾`;
     $('#poolList').innerHTML = state.pools.map(p => `
       <button class="row" data-pool="${esc(p.id)}" style="width:100%;background:none;text-align:left">
         <div class="grow"><div class="name">${esc(p.name)}</div></div>
@@ -717,6 +730,19 @@
     const a = state.admin;
     if (!a) return;
     if (document.activeElement !== $('#adminPoolName')) $('#adminPoolName').value = a.poolName;
+    $('#adminCarpools').innerHTML = (a.carpools || []).map(c => {
+      const here = c.id === a.poolId;
+      return `<div class="row">
+        <div class="grow">
+          <div class="name">${esc(c.name)}${here ? ' <span class="meta">(current)</span>' : ''}</div>
+          <div class="meta">${c.active ? 'Active' : 'Inactive'}</div>
+        </div>
+        <div class="row-actions">
+          ${here ? '' : `<button class="chip" data-carpool-open="${esc(c.id)}">Open</button>`}
+          <button class="chip ${c.active ? 'danger' : 'on'}" data-carpool-act="${esc(c.id)}" data-value="${!c.active}">${c.active ? 'Deactivate' : 'Activate'}</button>
+        </div>
+      </div>`;
+    }).join('') || '<div class="pad muted">No carpools yet.</div>';
     $('#adminMembers').innerHTML = a.members.map(m => {
       const you = m.id === a.myId;
       return `<div class="row">
@@ -772,6 +798,27 @@
         ? { action: 'setMember', memberId: t.dataset.member, isAdmin: on }
         : { action: 'setMember', memberId: t.dataset.member, active: on };
       return adminAction(body, 'Saved');
+    }
+    if (t.dataset.carpoolAct) {
+      const on = t.dataset.value === 'true';
+      return adminAction({ action: 'setCarpoolActive', carpool: t.dataset.carpoolAct, active: on }, on ? 'Carpool activated' : 'Carpool deactivated').then(ok => {
+        if (!ok) return;
+        const p = state.pools.find(x => x.id === t.dataset.carpoolAct);
+        if (p) p.carpoolActive = on;
+        renderAll();
+      });
+    }
+    if (t.dataset.carpoolOpen) {
+      if (userEdited()) return toast('Save or cancel your changes first.');
+      state.date = TODAY;
+      return switchPool(t.dataset.carpoolOpen).then(loadAdmin);
+    }
+    if (t.id === 'adminCreateCarpool') {
+      const name = $('#newCarpoolName').value.trim();
+      setBusy(+1);
+      return api('POST', '/api/admin-action', { action: 'createCarpool', name })
+        .then(r => { persist('np-beta-pool', r.id); location.reload(); })
+        .catch(e => { setBusy(-1); toast('Could not create carpool: ' + errText(e)); });
     }
     if (t.id === 'adminOpen') { setTab('admin'); return loadAdmin(); }
     if (t.id === 'adminBack') return setTab('me');
