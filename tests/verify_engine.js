@@ -1,5 +1,5 @@
 /**
- * Unit + Parity Tests for NerdPool Code.js pure business logic.
+ * Unit + Parity Tests for NerdPool business rules (lib/engine.js).
  *
  * Usage:
  *   node tests/verify_engine.js
@@ -14,7 +14,7 @@ const {
   computeCreditsPure,
   findLastDriverPure,
   computeDaySummaryPure
-} = require("../Code.js");
+} = require("../lib/engine.js");
 
 function testUnitEdgeCases() {
   // 1. Date normalization

@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0c10" id="themeMeta">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>NerdPool</title>
+<style>
+  /* ---------- Theme tokens ---------- */
+  [data-theme="dark"] {
+    --bg: #0b0c10; --surface: #15171d; --surface-2: #1d2029; --line: #272c37;
+    --text: #eef1f6; --muted: #8e99ab; --accent: #6ea8ff; --accent-ink: #06142e;
+    --driver: #24c38b; --rider: #5b8cff; --off: #5b6474; --warn: #f6c042; --danger: #ff6b6b;
+    --glow: radial-gradient(900px 500px at 50% -120px, #1c2a46 0%, rgba(11,12,16,0) 70%);
+    --shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  [data-theme="light"] {
+    --bg: #f2f4f8; --surface: #ffffff; --surface-2: #eaeef5; --line: #dde2ea;
+    --text: #11151c; --muted: #5d6779; --accent: #2563eb; --accent-ink: #ffffff;
+    --driver: #079b66; --rider: #2563eb; --off: #9aa3b2; --warn: #b7791f; --danger: #d62f2f;
+    --glow: radial-gradient(900px 500px at 50% -120px, #dbe7ff 0%, rgba(242,244,248,0) 70%);
+    --shadow: 0 10px 30px rgba(20,30,60,.12);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  body { background: var(--glow), var(--bg); background-attachment: fixed; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  a { color: var(--accent); }
+
+  .app { max-width: 480px; margin: 0 auto; min-height: 100%; position: relative;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(96px + env(safe-area-inset-bottom)); }
+
+  /* ---------- Top bar ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand { font-weight: 800; letter-spacing: .3px; font-size: 1.05rem; }
+  .brand span { color: var(--accent); }
+  .pool-chip { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px;
+    padding: 9px 14px; min-height: 40px; font-size: .9rem; }
+  .top-right { display: flex; align-items: center; gap: 8px; position: relative; }
+  .icon-btn { width: 40px; height: 40px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line);
+    display: grid; place-items: center; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  #jumpDate { position: absolute; right: 0; top: 100%; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+
+  /* ---------- Week strip ---------- */
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 14px; }
+  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;
+    border-radius: 16px; background: var(--surface); border: 1px solid var(--line); min-height: 64px; }
+  .day small { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .6px; }
+  .day b { font-size: 1.05rem; }
+  .day i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--off); }
+  .day.has-driver i { border: 0; background: var(--driver); }
+  .day.is-selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .day.is-today small { color: var(--accent); }
+
+  /* ---------- Hero card (Today) ---------- */
+  .hero { position: relative; border-radius: 28px; padding: 22px 20px 20px; background: var(--surface);
+    border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; touch-action: pan-y; user-select: none; }
+  .hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--off); }
+  .hero[data-tone="driver"]::before { background: var(--driver); }
+  .hero[data-tone="suggest"]::before { background: var(--accent); }
+  .hero[data-tone="warn"]::before { background: var(--warn); }
+  .hero-date { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: .85rem; }
+  .hero-date em { font-style: normal; font-size: .72rem; opacity: .8; }
+  .hero-main { display: flex; align-items: center; gap: 16px; margin: 16px 0 6px; }
+  .avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 800;
+    font-size: 1.5rem; color: #fff; flex: none; }
+  .hero-name { font-size: 1.9rem; font-weight: 800; line-height: 1.1; }
+  .hero-sub { color: var(--muted); font-size: .95rem; margin-top: 4px; }
+  .hero-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .hero-actions:empty { display: none; }
+  .btn { flex: 1; min-height: 52px; border-radius: 16px; font-weight: 700; font-size: 1rem;
+    display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { background: var(--surface-2); border: 1px solid var(--line); color: var(--text); }
+  .btn:active { transform: scale(.98); }
+  .btn:disabled { opacity: .4; }
+
+  /* ---------- Edit list (inside the Today card) ---------- */
+  .edit-list { margin: 14px 0 0; }
+  .edit-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+  .edit-row + .edit-row { border-top: 1px solid var(--line); }
+  .edit-row .grow { flex: 1; min-width: 0; }
+  .edit-row .name { font-weight: 700; }
+  .edit-row .bal { color: var(--muted); font-size: .8rem; font-weight: 400; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .edit-row .avatar { width: 36px; height: 36px; font-size: .9rem; }
+  .edit-row .seg { width: 176px; flex: none; }
+  .edit-row .seg button { min-height: 40px; font-size: .82rem; }
+  .edit-foot { display: flex; gap: 10px; margin-top: 14px; }
+  .hint { text-align: center; color: var(--muted); font-size: .72rem; margin-top: 14px; opacity: .8; }
+
+  /* ---------- Views ---------- */
+  .view { display: none; } .view.active { display: block; animation: rise .25s ease; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .hero.slide-left { animation: slideL .28s ease; } .hero.slide-right { animation: slideR .28s ease; }
+  @keyframes slideL { from { opacity: .2; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+  @keyframes slideR { from { opacity: .2; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+  .section-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 22px 4px 10px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 6px 0; box-shadow: var(--shadow); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 60px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .name { font-weight: 700; }
+  .row .meta { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+  .hist-presets { margin-bottom: 10px; }
+  .hist-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .hist-dates label { display: flex; flex-direction: column; gap: 4px; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .hist-dates input { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; }
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+  .stat-card .name { font-weight: 700; font-size: .9rem; }
+  .stat-card .counts { display: flex; gap: 10px; margin-top: 6px; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stat-card .counts b { color: var(--text); }
+  .hist-table-wrap { overflow-x: auto; padding: 0; }
+  .hist-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .hist-table th, .hist-table td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .hist-table th { color: var(--muted); font-weight: 600; font-size: .75rem; }
+  .hist-table td:first-child, .hist-table th:first-child { text-align: left; padding-left: 14px; }
+  .hist-table .date-btn { min-height: 40px; color: var(--accent); font-weight: 600; text-align: left; }
+  .hist-table .r-D { color: var(--driver); font-weight: 800; }
+  .hist-table .r-R { color: var(--rider); font-weight: 700; }
+  .hist-table .r-O { color: var(--muted); }
+
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; }
+  .seg button { min-height: 44px; border-radius: 10px; font-weight: 700; font-size: .9rem; color: var(--muted); }
+  .seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  .seg button.on[data-v="D"] { color: var(--driver); }
+  .seg button.on[data-v="R"] { color: var(--rider); }
+  .seg button.on[data-v="O"] { color: var(--muted); }
+  .radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+  .radio.on { border: 7px solid var(--accent); }
+  .pad { padding: 14px 16px; }
+  .muted { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+
+  /* ---------- Bottom tab bar (Today, History, Me) ---------- */
+  .tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px;
+    display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line); z-index: 5; }
+  .tabbar button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px;
+    color: var(--muted); font-size: .72rem; font-weight: 600; border-radius: 14px; }
+  .tabbar button svg { width: 24px; height: 24px; }
+  .tabbar button.on { color: var(--accent); }
+
+  /* ---------- Toast ---------- */
+  .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px); opacity: 0; visibility: hidden; pointer-events: none;
+    background: var(--text); color: var(--bg); padding: 12px 14px 12px 18px; border-radius: 16px; display: flex; gap: 14px;
+    align-items: center; box-shadow: var(--shadow); transition: transform .25s ease, opacity .25s ease, visibility .25s; width: calc(100% - 32px); max-width: 448px; z-index: 12; font-size: .92rem; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; pointer-events: auto; }
+  .toast button { margin-left: auto; font-weight: 800; color: var(--accent); min-height: 40px; padding: 0 6px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">Nerd<span>Pool</span></div>
+    <div class="top-right">
+      <button class="icon-btn" id="jumpBtn" aria-label="Jump to date">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      </button>
+      <input type="date" id="jumpDate" tabindex="-1" aria-hidden="true">
+      <button class="pool-chip" id="poolBtn" aria-label="Switch carpool">&#x2014;</button>
+    </div>
+  </header>
+
+  <!-- ===================== TODAY ===================== -->
+  <section class="view active" id="view-today">
+    <div class="week" id="week"></div>
+
+    <article class="hero" id="hero" data-tone="suggest">
+      <div class="hero-date"><span id="heroDate"></span><em>swipe &#x2039; &#x203A;</em></div>
+      <div class="hero-main">
+        <div class="avatar" id="heroAvatar">?</div>
+        <div>
+          <div class="hero-name" id="heroName">&#x2014;</div>
+          <div class="hero-sub" id="heroSub">&#x2014;</div>
+        </div>
+      </div>
+      <div class="hero-actions" id="heroActions"></div>
+
+      <div class="edit-list" id="editList"></div>
+      <div class="edit-foot">
+        <button class="btn ghost" id="editCancel">Cancel</button>
+        <button class="btn primary" id="editSave">Save</button>
+      </div>
+    </article>
+  </section>
+
+  <!-- ===================== HISTORY ===================== -->
+  <section class="view" id="view-history">
+    <div class="seg hist-presets" id="histPresets">
+      <button data-preset="30">30d</button>
+      <button data-preset="90">90d</button>
+      <button data-preset="year">Year</button>
+      <button data-preset="all">All</button>
+    </div>
+    <div class="hist-dates">
+      <label>From <input type="date" id="histFrom"></label>
+      <label>To <input type="date" id="histTo"></label>
+    </div>
+    <div class="stats-grid" id="histStats"></div>
+    <div class="section-title">Day by day &#x00B7; tap a date to open it</div>
+    <div class="card hist-table-wrap"><table class="hist-table" id="histTable"></table></div>
+  </section>
+
+  <!-- ===================== ME (settings + account) ===================== -->
+  <section class="view" id="view-me">
+    <div class="section-title">Appearance</div>
+    <div class="card pad">
+      <div class="seg" id="themeSeg" style="grid-template-columns:1fr 1fr">
+        <button data-theme-pick="dark">Dark</button>
+        <button data-theme-pick="light">Light</button>
+      </div>
+    </div>
+
+    <div class="section-title">Carpools</div>
+    <div class="card" id="poolList"></div>
+
+    <div class="section-title">Account</div>
+    <div class="card pad">
+      <div class="row" style="padding:0;min-height:0">
+        <div class="avatar" style="width:44px;height:44px;font-size:1rem;background:#4f8cff" id="meAvatar">A</div>
+        <div class="grow"><div class="name" id="meName"></div><div class="meta" id="meEmail"></div></div>
+      </div>
+      <div class="pad" style="padding-top:12px">
+        <button class="btn ghost" id="logoutBtn" style="width:100%">Log out</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SIGN-IN / ACCESS GATE ===================== -->
+  <section class="view" id="view-gate">
+    <article class="hero" data-tone="warn">
+      <div class="hero-name" style="font-size:1.4rem">NerdPool</div>
+      <div class="hero-sub" id="gateMsg" style="margin-top:10px;line-height:1.5"></div>
+      <div class="hero-actions" id="gateActions"></div>
+    </article>
+  </section>
+
+</div>
+
+<!-- Tab bar -->
+<nav class="tabbar" id="tabbar" role="tablist">
+  <button data-tab="today" class="on" role="tab">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    Today
+  </button>
+  <button data-tab="history" role="tab">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    History
+  </button>
+  <button data-tab="me" role="tab">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg>
+    Me
+  </button>
+</nav>
+
+<!-- Undo toast -->
+<div class="toast" id="toast" role="status">
+  <span id="toastMsg">Saved</span>
+  <button id="toastUndo">Undo</button>
+</div>
+
+<script>
+(() => {
+  /* =====================================================================
+     NerdPool (Vercel). Same-origin JSON API:
+       GET  /api/init?pool&date      bootstrap (member, carpools, first day)
+       GET  /api/day?pool&date       schedule, credits, suggestion
+       POST /api/roles               save one day's roles
+       GET  /api/history?pool        day-by-day roles
+       POST /api/auth/logout         end session
+     Sign-in: /api/auth/google (Google OAuth).
+     ===================================================================== */
+  const PALETTE = ['#4f8cff', '#e9925c', '#b07cf0', '#24c38b', '#f06292', '#ffd166', '#4dd0e1', '#9ccc65'];
+  let TODAY = '';
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const fmtLong = s => parse(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const relLabel = s => s === TODAY ? 'Today' : s === addDays(TODAY, 1) ? 'Tomorrow' : s === addDays(TODAY, -1) ? 'Yesterday' : parse(s).toLocaleDateString('en-US', { weekday: 'long' });
+  const colorFor = id => PALETTE[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+  const saved = (k, fb) => { try { return localStorage.getItem(k) || fb; } catch (e) { return fb; } };
+  const persist = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const vibrate = ms => { if (navigator.vibrate) navigator.vibrate(ms); };
+
+  /* ---------- API (JSON, same origin, session cookie) ---------- */
+  async function api(method, path, body) {
+    const res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error((data && data.message) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = data && data.error;
+      throw err;
+    }
+    return data;
+  }
+
+  /* ---------- state ---------- */
+  const state = {
+    theme: saved('np-beta-theme', 'dark'),
+    email: '',
+    me: null,              // { id, name, key } of the signed-in member
+    pools: [],             // [{ id, name }]
+    poolId: null,
+    members: [],           // current pool: [{ id, name, key, color }]
+    date: null,
+    tab: 'today',
+    ctx: null,             // day context for state.date (roles, credits, suggestion)
+    days: {},              // date -> { memberId: role } for current pool (from history)
+    draft: null,           // { poolId, date, roles, base } while the Today card is being edited
+    undo: null,            // { poolId, date, prev }
+    hist: { preset: '30', from: null, to: null },
+    busy: 0,
+    reqToken: 0,
+    error: null
+  };
+
+  /* ---------- helpers over state ---------- */
+  const memberById = id => state.members.find(m => m.id === id) || { id, name: 'Member ' + id, color: colorFor(id) };
+  const rolesFor = date => {
+    if (state.ctx && state.ctx.selectedDate === date) return { ...state.ctx.roles };
+    const stored = state.days[date] || {};
+    return Object.fromEntries(state.members.map(m => [m.id, stored[m.id] || 'R']));
+  };
+
+  // The draft is the editable copy of the day shown in the Today card.
+  function ensureDraft() {
+    const d = state.draft;
+    if (d && d.poolId === state.poolId && d.date === state.date) return d.roles;
+    const roles = rolesFor(state.date);
+    state.draft = { poolId: state.poolId, date: state.date, roles, base: { ...roles } };
+    return roles;
+  }
+  function userEdited() {
+    const d = state.draft;
+    return !!d && JSON.stringify(d.roles) !== JSON.stringify(d.base);
+  }
+
+  /* ---------- theme ---------- */
+  function applyTheme() {
+    const resolved = state.theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = resolved;
+    $('#themeMeta').content = resolved === 'light' ? '#f2f4f8' : '#0b0c10';
+    $$('[data-theme-pick]').forEach(b => b.classList.toggle('on', b.dataset.themePick === resolved));
+  }
+
+  /* ---------- busy indicator ---------- */
+  function setBusy(delta) {
+    state.busy = Math.max(0, state.busy + delta);
+    const hero = $('#hero');
+    if (hero) hero.classList.toggle('busy', state.busy > 0);
+    $$('#heroActions button, #editSave, #editCancel').forEach(b => { b.disabled = state.busy > 0; });
+    renderEditButtons();
+  }
+
+  /* ---------- rendering ---------- */
+  function renderWeek() {
+    const cells = [];
+    for (let off = -3; off <= 3; off++) {
+      const date = addDays(state.date, off);
+      const hasDriver = Object.values(state.days[date] || {}).includes('D') || (state.ctx && state.ctx.selectedDate === date && Object.values(state.ctx.roles).includes('D'));
+      const d = parse(date);
+      cells.push(`
+        <button class="day ${hasDriver ? 'has-driver' : ''} ${date === state.date ? 'is-selected' : ''} ${date === TODAY ? 'is-today' : ''}" data-date="${date}" aria-label="${fmtLong(date)}">
+          <small>${d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2)}</small><b>${d.getDate()}</b><i></i>
+        </button>`);
+    }
+    $('#week').innerHTML = cells.join('');
+  }
+
+  function renderHero(animDir) {
+    const hero = $('#hero');
+    const ctx = state.ctx;
+    const roles = ensureDraft();
+    const sug = ctx ? ctx.suggestion : { status: 'no_carpool' };
+    const isToday = state.date === TODAY;
+    const riders = state.members.filter(m => roles[m.id] === 'R').length;
+    let tone = 'suggest', name = '—', sub = '', avatarId = null, actions = '';
+
+    $('#heroDate').textContent = `${relLabel(state.date)} · ${fmtLong(state.date)}`;
+
+    if (sug.status === 'explicit') {
+      tone = 'driver'; avatarId = sug.memberId; name = memberById(sug.memberId).name;
+      sub = `Driving${isToday ? ' today' : ''} · ${riders} riding`;
+    } else if (sug.status === 'suggested') {
+      tone = 'suggest'; avatarId = sug.memberId; name = memberById(sug.memberId).name;
+      sub = `Rotation suggests ${name} · not confirmed yet`;
+      actions = `<button class="btn primary" data-driver="${esc(sug.memberId)}">Confirm ${esc(name)}</button>`;
+    } else if (sug.status === 'multiple_drivers') {
+      tone = 'warn'; name = sug.name;
+      sub = 'Two drivers marked. Credits skip this day until fixed.';
+    } else {
+      tone = 'warn'; name = 'No carpool';
+      sub = sug.reason === 'weekend' ? 'Weekend · no carpool.' : 'Fewer than two active members today.';
+    }
+
+    hero.dataset.tone = tone;
+    const av = $('#heroAvatar');
+    const who = avatarId ? memberById(avatarId) : null;
+    av.style.background = who ? who.color : 'var(--off)';
+    av.textContent = who ? who.name[0] : '?';
+    $('#heroName').textContent = name;
+    $('#heroSub').textContent = sub;
+    $('#heroActions').innerHTML = actions;
+    renderEditList();
+
+    if (animDir) {
+      hero.classList.remove('slide-left', 'slide-right');
+      void hero.offsetWidth;
+      hero.classList.add(animDir > 0 ? 'slide-left' : 'slide-right');
+    }
+  }
+
+  // Drive / Ride / Off rows with each member's balance. Edits stay local until Save.
+  function renderEditList() {
+    const roles = ensureDraft();
+    const bal = (state.ctx && state.ctx.credits) || {};
+    $('#editList').innerHTML = state.members.map(m => {
+      const r = roles[m.id];
+      const b = bal[m.id] || 0;
+      return `<div class="edit-row">
+        <div class="avatar" style="background:${m.color}">${esc(m.name[0])}</div>
+        <div class="grow"><div class="name">${esc(m.name)}<span class="bal">${b > 0 ? '+' : ''}${b}</span>${m.id === state.me.id ? ' <span class="meta">(you)</span>' : ''}</div></div>
+        <div class="seg" data-member-seg="${esc(m.id)}">
+          ${['D', 'R', 'O'].map(v => `<button data-v="${v}" class="${r === v ? 'on' : ''}">${v === 'D' ? 'Drive' : v === 'R' ? 'Ride' : 'Off'}</button>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+    renderEditButtons();
+  }
+
+  function renderEditButtons() {
+    const dirty = userEdited();
+    const busy = state.busy > 0;
+    const save = $('#editSave'), cancel = $('#editCancel');
+    if (save) save.disabled = !dirty || busy;
+    if (cancel) cancel.disabled = !dirty || busy;
+  }
+
+  function renderHistory() {
+    const { from, to } = histRange();
+    $$('#histPresets button').forEach(b => b.classList.toggle('on', b.dataset.preset === state.hist.preset));
+    $('#histFrom').value = from;
+    $('#histTo').value = to;
+
+    const rows = Object.keys(state.days).filter(d => d >= from && d <= to && d <= TODAY).sort().reverse();
+    const counts = Object.fromEntries(state.members.map(m => [m.id, { D: 0, R: 0, O: 0 }]));
+    rows.forEach(d => state.members.forEach(m => counts[m.id][(state.days[d] || {})[m.id] || 'R']++));
+
+    $('#histStats').innerHTML = state.members.map(m => `
+      <div class="stat-card">
+        <div class="name">${esc(m.name)}${m.id === state.me.id ? ' <span class="muted">(you)</span>' : ''}</div>
+        <div class="counts"><span>D <b>${counts[m.id].D}</b></span><span>R <b>${counts[m.id].R}</b></span><span>O <b>${counts[m.id].O}</b></span></div>
+      </div>`).join('');
+
+    const head = `<tr><th>Date</th>${state.members.map(m => `<th>${esc(m.name)}</th>`).join('')}</tr>`;
+    const body = rows.length
+      ? rows.map(d => `<tr>
+          <td><button class="date-btn" data-hist-date="${d}">${fmtLong(d)}</button></td>
+          ${state.members.map(m => { const r = (state.days[d] || {})[m.id] || 'R'; return `<td class="r-${r}">${r}</td>`; }).join('')}
+        </tr>`).join('')
+      : `<tr><td colspan="${1 + state.members.length}" class="muted" style="text-align:left">No days recorded in this range.</td></tr>`;
+    $('#histTable').innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+  }
+
+  function histRange() {
+    const h = state.hist;
+    if (h.preset === '30') return { from: addDays(TODAY, -29), to: TODAY };
+    if (h.preset === '90') return { from: addDays(TODAY, -89), to: TODAY };
+    if (h.preset === 'year') return { from: `${TODAY.slice(0, 4)}-01-01`, to: TODAY };
+    if (h.preset === 'all') {
+      const keys = Object.keys(state.days).filter(d => d <= TODAY).sort();
+      return { from: keys[0] || TODAY, to: TODAY };
+    }
+    return { from: h.from || TODAY, to: h.to || TODAY };
+  }
+
+  function renderAll(animDir) {
+    if (state.error) return;
+    $('#poolBtn').textContent = `${(state.pools.find(p => p.id === state.poolId) || {}).name || 'Carpool'} ▾`;
+    $('#poolList').innerHTML = state.pools.map(p => `
+      <button class="row" data-pool="${esc(p.id)}" style="width:100%;background:none;text-align:left">
+        <div class="grow"><div class="name">${esc(p.name)}</div></div>
+        <div class="radio ${p.id === state.poolId ? 'on' : ''}"></div>
+      </button>`).join('');
+    $('#meName').textContent = state.me ? state.me.name : '';
+    $('#meEmail').textContent = state.email || '';
+    $('#meAvatar').textContent = state.me ? state.me.name[0] : '';
+    renderWeek();
+    renderHero(animDir);
+    renderHistory();
+    applyTheme();
+  }
+
+  // Shows the sign-in or access screen in place of the app (tab bar hidden).
+  function showGate({ signedOut, message }) {
+    state.error = true;
+    $('#tabbar').style.display = 'none';
+    $('#gateMsg').textContent = message;
+    $('#gateActions').innerHTML = signedOut
+      ? `<a class="btn primary" href="/api/auth/google">Sign in with Google</a>`
+      : `<button class="btn ghost" id="gateLogout">Sign out</button>`;
+    $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-gate'));
+  }
+
+  function errText(e) {
+    const m = (e && (e.message || e.toString())) || 'unknown error';
+    return m.replace(/^Error:\s*/, '');
+  }
+
+  /* ---------- data loading ---------- */
+  function applyContext(ctx) {
+    state.members = ctx.members.map(m => ({ ...m, color: colorFor(m.id) }));
+    state.ctx = ctx;
+    // Refresh the draft from the server unless the user has edits pending.
+    if (state.draft && state.draft.poolId === ctx.poolId && state.draft.date === ctx.selectedDate && !userEdited()) {
+      state.draft = null;
+    }
+  }
+
+  async function loadDay() {
+    const token = ++state.reqToken;
+    setBusy(+1);
+    try {
+      const ctx = await api('GET', `/api/day?pool=${encodeURIComponent(state.poolId)}&date=${encodeURIComponent(state.date)}`);
+      if (token !== state.reqToken) return;          // a newer swipe superseded this one
+      applyContext(ctx);
+    } catch (e) {
+      toast('Could not load that day: ' + errText(e));
+    } finally {
+      setBusy(-1);
+      renderAll();
+    }
+  }
+
+  // History feeds the week-strip dots and the History tab.
+  async function loadHistory() {
+    const h = await api('GET', `/api/history?pool=${encodeURIComponent(state.poolId)}`);
+    state.days = {};
+    h.days.forEach(d => { state.days[d.day] = d.roles; });
+  }
+
+  async function switchPool(id) {
+    state.poolId = id;
+    persist('np-beta-pool', id);
+    state.ctx = null;
+    state.draft = null;
+    setBusy(+1);
+    try {
+      await Promise.all([loadDay(), loadHistory()]);
+    } catch (e) {
+      toast('Could not switch carpool: ' + errText(e));
+    } finally {
+      setBusy(-1);
+      renderAll();
+    }
+  }
+
+  // Writes the full roster for one day. Undo restores the previous roles (only when the day already had entries).
+  async function commitDay(poolId, date, payload, label, allowUndo) {
+    const prev = state.days[date] ? { ...state.days[date] } : undefined;
+    setBusy(+1);
+    try {
+      const ctx = await api('POST', '/api/roles', { pool: poolId, date, payload });
+      state.days[date] = { ...ctx.roles };
+      if (poolId === state.poolId && date === state.date) {
+        state.draft = null;                          // saved: the card now shows the stored roles
+        applyContext(ctx);
+      }
+      state.undo = allowUndo && prev ? { poolId, date, prev } : null;
+      vibrate(12);
+      toast(label, !!state.undo);
+    } catch (e) {
+      toast('Could not save: ' + errText(e));
+    } finally {
+      setBusy(-1);
+      renderAll();
+    }
+  }
+
+  // One-tap driver from the rotation suggestion. The previous driver drops to Rider; Off members stay Off.
+  function setDriver(memberId) {
+    const roles = rolesFor(state.date);
+    const payload = Object.fromEntries(state.members.map(m => {
+      if (m.id === memberId) return [m.id, 'D'];
+      return [m.id, roles[m.id] === 'O' ? 'O' : 'R'];
+    }));
+    commitDay(state.poolId, state.date, payload, `${memberById(memberId).name} is driving`, true);
+  }
+
+  function undoLast() {
+    const u = state.undo;
+    if (!u) return;
+    state.undo = null;
+    $('#toast').classList.remove('show');
+    commitDay(u.poolId, u.date, u.prev, 'Change undone', false);
+  }
+
+  // Picking Drive moves the previous driver to Ride, so there is never more than one.
+  function setRole(memberId, role) {
+    const roles = ensureDraft();
+    if (role === 'D') Object.keys(roles).forEach(k => { if (roles[k] === 'D') roles[k] = 'R'; });
+    roles[memberId] = role;
+    vibrate(6);
+    renderEditList();
+  }
+
+  async function logout() {
+    try { await api('POST', '/api/auth/logout'); } catch (e) {}
+    location.href = '/';
+  }
+
+  /* ---------- toast ---------- */
+  let toastTimer = null;
+  function toast(msg, withUndo) {
+    $('#toastMsg').textContent = msg;
+    $('#toastUndo').style.display = withUndo ? '' : 'none';
+    $('#toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 5000);
+  }
+
+  /* ---------- navigation ---------- */
+  function setDate(d, dir) {
+    if (d !== state.date && userEdited()) return toast('Save or cancel your changes first.');
+    state.date = d; renderAll(dir); loadDay();
+  }
+  function setTab(t) {
+    state.tab = t;
+    $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + t));
+    $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- events ---------- */
+  document.body.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t || t.disabled) return;
+
+    if (t.dataset.tab) return setTab(t.dataset.tab);
+    if (t.dataset.preset) { state.hist.preset = t.dataset.preset; return renderHistory(); }
+    if (t.dataset.histDate) { setDate(t.dataset.histDate, 0); return setTab('today'); }
+    if (t.dataset.date) return setDate(t.dataset.date, Math.sign(parse(t.dataset.date) - parse(state.date)));
+    if (t.dataset.themePick) { state.theme = t.dataset.themePick; persist('np-beta-theme', state.theme); return applyTheme(); }
+    if (t.dataset.pool) {
+      if (t.dataset.pool !== state.poolId && userEdited()) return toast('Save or cancel your changes first.');
+      state.date = TODAY;
+      return switchPool(t.dataset.pool);
+    }
+    if (t.dataset.driver) return setDriver(t.dataset.driver);
+    if (t.id === 'jumpBtn') {
+      const el = $('#jumpDate');
+      el.value = state.date;
+      if (el.showPicker) el.showPicker(); else el.click();
+      return;
+    }
+    if (t.id === 'poolBtn') {
+      if (userEdited()) return toast('Save or cancel your changes first.');
+      const i = state.pools.findIndex(p => p.id === state.poolId);
+      return switchPool(state.pools[(i + 1) % state.pools.length].id);
+    }
+    if (t.id === 'editCancel') { state.draft = null; return renderEditList(); }
+    if (t.id === 'editSave') {
+      const payload = { ...ensureDraft() };
+      return commitDay(state.poolId, state.date, payload, 'Day saved', true);
+    }
+    if (t.id === 'toastUndo') return undoLast();
+    if (t.id === 'logoutBtn' || t.id === 'gateLogout') return logout();
+    if (t.dataset.v && t.parentElement && t.parentElement.dataset.memberSeg) {
+      return setRole(t.parentElement.dataset.memberSeg, t.dataset.v);
+    }
+  });
+
+  const hero = $('#hero');
+  let startX = null;
+  hero.addEventListener('pointerdown', e => { startX = e.clientX; });
+  hero.addEventListener('pointerup', e => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    startX = null;
+    if (Math.abs(dx) > 60) setDate(addDays(state.date, dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  });
+  hero.addEventListener('pointercancel', () => { startX = null; });
+
+  $('#jumpDate').addEventListener('change', e => {
+    const v = e.target.value;
+    if (!v || v === state.date) return;
+    setTab('today');
+    setDate(v, Math.sign(parse(v) - parse(state.date)));
+  });
+
+  ['#histFrom', '#histTo'].forEach(sel => $(sel).addEventListener('change', () => {
+    state.hist = { preset: 'custom', from: $('#histFrom').value, to: $('#histTo').value };
+    renderHistory();
+  }));
+
+  /* ---------- boot ---------- */
+  async function boot() {
+    setBusy(+1);
+    try {
+      const init = await api('GET', `/api/init?pool=${encodeURIComponent(saved('np-beta-pool', ''))}`);
+      TODAY = init.today;
+      state.date = TODAY;
+      state.email = init.email;
+      state.me = init.member;
+      state.pools = init.pools;
+      state.poolId = init.selectedPoolId;
+      applyContext(init.dayContext);
+      await loadHistory();
+    } catch (e) {
+      if (e.status === 401) return showGate({ signedOut: true, message: 'Sign in with your Google account to see your carpool schedule.' });
+      if (e.status === 403) return showGate({ signedOut: false, message: e.message });
+      return showGate({ signedOut: false, message: 'Could not load NerdPool: ' + errText(e) });
+    } finally {
+      setBusy(-1);
+      if (!state.error) renderAll();
+    }
+  }
+
+  setTab('today');
+  boot();
+})();
+</script>
+</body>
+</html>

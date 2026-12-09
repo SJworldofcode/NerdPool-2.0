@@ -1,12 +1,13 @@
-# NerdPool (Google Sheets + Apps Script)
+# NerdPool
 
-A lightweight, mobile-friendly carpool schedule tracker built on **Google Sheets + Google Apps Script**, migrated from the original Flask + SQLite NerdPool app.
+A lightweight, mobile-first carpool schedule tracker. It now runs on **Vercel** (static UI in `public/`, serverless API in `api/`) with **Postgres** for data and **Google Sign-In** for access. It replaces the earlier Google Sheets + Apps Script version, which is documented under *Legacy* below.
 
 ## Features
-- **Schedule view**: Switch carpools, pick any date, set daily roles (`Driver`, `Rider`, `Off`), see live credit balances, and get smart driver suggestions.
-- **History view**: 1-row-per-day grid (`Date | Member 1 | Member 2 | ...`) with date filters, one-tap jump to any day's schedule, and per-member `D / R / O` counts.
-- **Google Sign-In**: Authenticated via each member's Google account (`executeAs: USER_ACCESSING`, `access: ANYONE`).
-- **Sheet-based Admin**: Add or update carpools, members, memberships, and audit rows directly in Google Sheets — no separate admin UI needed.
+- **Today**: Swipe or tap the week strip to move between days. The card lists every member with Drive / Ride / Off and their balance. Edit the day, then Save or Cancel. Undo is offered after each save.
+- **One-tap driver**: When rotation suggests someone, **Confirm** accepts it.
+- **History**: Day-by-day grid with 30d / 90d / Year / All presets, custom dates, and per-member `D / R / O` counts. Tap a date to open it on Today.
+- **Me**: Dark/light theme, carpool switcher, and **Log out**.
+- **Google Sign-In**: Members sign in with their Google account. Access is granted only to emails listed as active in the `members` table.
 
 ## Credit & Rotation Rules
 - **At most one Driver (`D`) per day**: Selecting a new Driver in the UI automatically switches any prior Driver to Rider, and the backend rejects saves with more than one `D`.
@@ -42,6 +43,35 @@ Import the 4 generated CSV files in `export/` into their matching Google Sheet t
 
 ---
 
+## Vercel Setup (current)
+
+1. **Create a Postgres database**: In the Vercel project, open **Storage → Create → Neon (Postgres)** (or any Postgres). This sets `POSTGRES_URL`.
+2. **Create the tables**: Run `db/schema.sql` in the database SQL editor (Neon/Vercel dashboard), or with `psql "$POSTGRES_URL" -f db/schema.sql`.
+3. **Create a Google OAuth client**: Google Cloud Console → **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application**.
+   - **Authorized redirect URI**: `https://<your-domain>/api/auth/callback`. Add one for each domain you use, including preview deployments if you want to sign in there.
+   - If the OAuth consent screen is in **Testing**, add each member's Google email as a test user, or publish the app.
+4. **Set environment variables** in Vercel (**Settings → Environment Variables**):
+
+   | Name | Value |
+   |---|---|
+   | `POSTGRES_URL` | Set automatically by the Postgres integration |
+   | `GOOGLE_CLIENT_ID` | From step 3 |
+   | `GOOGLE_CLIENT_SECRET` | From step 3 |
+   | `SESSION_SECRET` | 32+ random characters, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+   | `PUBLIC_BASE_URL` | Optional, e.g. `https://nerdpool.vercel.app`. Otherwise the request host is used. |
+   | `NERDPOOL_TZ` | Optional. Defaults to `America/Los_Angeles`. |
+
+5. **Load the data** (first time only):
+   - In the Google Sheet, download each tab as CSV into `export/`: `carpools.csv`, `members.csv`, `carpool_memberships.csv`, `np_data.csv`.
+   - Run `npm install`, then `POSTGRES_URL="<url>" npm run import`. The import is idempotent, so you can re-run it.
+6. **Deploy**: Import the repo in Vercel (or run `npx vercel --prod`). There is no build step: `public/` is served at `/` and `api/` runs as functions.
+
+**Local checks**: `npm install`, then `npm test` (runs the rules tests in `tests/verify_engine.js`).
+
+**Admin**: Members, carpools, and memberships are now managed in Postgres (Neon SQL editor or `psql`) instead of the Sheet. For example, deactivate a member with `UPDATE members SET active = false WHERE email = '...';`. Changes apply on the next request.
+
+## Legacy: Apps Script deployment (retire after cutover)
+
 ## Deployment (`clasp` + Apps Script)
 
 1. Ensure `.clasp.json` points to your container-bound Apps Script `scriptId` (found in your Google Sheet under **Extensions → Apps Script → Project Settings**).
@@ -75,6 +105,10 @@ Import the 4 generated CSV files in `export/` into their matching Google Sheet t
   - **Phone Home Screen**: Open the link once and tap **Add to Home Screen** (iOS/Android) for an app-like icon.
 
 ---
+
+## Beta Interface (legacy)
+
+The mobile-first UI now lives at the Vercel URL (`public/index.html`). `Mobile.html` is only used by the old Apps Script deployment (`?ui=beta`) until it is retired.
 
 ## Managing Carpools & Members Later
 - **Add a new member**: Add a row to `members` (with their Google email and `active = 1`), add a row to `carpool_memberships` linking them to a `carpool_id`, and share the Sheet with them as **Editor**.
