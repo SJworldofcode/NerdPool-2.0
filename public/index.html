@@ -41,6 +41,11 @@
   .brand span { color: var(--accent); }
   .pool-chip { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px;
     padding: 9px 14px; min-height: 40px; font-size: .9rem; }
+  .top-right { display: flex; align-items: center; gap: 8px; position: relative; }
+  .icon-btn { width: 40px; height: 40px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line);
+    display: grid; place-items: center; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  #jumpDate { position: absolute; right: 0; top: 100%; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 
   /* ---------- Week strip ---------- */
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 14px; }
@@ -77,15 +82,13 @@
   .btn:disabled { opacity: .4; }
 
   /* ---------- Edit list (inside the Today card) ---------- */
-  .edit-title { font-weight: 800; font-size: 1.1rem; margin: 20px 0 2px; }
-  .edit-sub { color: var(--muted); font-size: .85rem; line-height: 1.5; }
-  .edit-list { margin: 8px 0 0; }
-  .edit-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .edit-list { margin: 14px 0 0; }
+  .edit-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
   .edit-row + .edit-row { border-top: 1px solid var(--line); }
   .edit-row .grow { flex: 1; min-width: 0; }
   .edit-row .name { font-weight: 700; }
-  .edit-row .meta { color: var(--muted); font-size: .8rem; margin-top: 2px; }
-  .edit-row .avatar { width: 40px; height: 40px; font-size: .95rem; }
+  .edit-row .bal { color: var(--muted); font-size: .8rem; font-weight: 400; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .edit-row .avatar { width: 36px; height: 36px; font-size: .9rem; }
   .edit-row .seg { width: 176px; flex: none; }
   .edit-row .seg button { min-height: 40px; font-size: .82rem; }
   .edit-foot { display: flex; gap: 10px; margin-top: 14px; }
@@ -158,7 +161,13 @@
 
   <header class="top">
     <div class="brand">Nerd<span>Pool</span></div>
-    <button class="pool-chip" id="poolBtn" aria-label="Switch carpool">&#x2014;</button>
+    <div class="top-right">
+      <button class="icon-btn" id="jumpBtn" aria-label="Jump to date">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      </button>
+      <input type="date" id="jumpDate" tabindex="-1" aria-hidden="true">
+      <button class="pool-chip" id="poolBtn" aria-label="Switch carpool">&#x2014;</button>
+    </div>
   </header>
 
   <!-- ===================== TODAY ===================== -->
@@ -176,8 +185,6 @@
       </div>
       <div class="hero-actions" id="heroActions"></div>
 
-      <div class="edit-title" id="editTitle">Edit Today</div>
-      <div class="edit-sub">Only one driver per day. Picking a new driver moves the old one to rider.</div>
       <div class="edit-list" id="editList"></div>
       <div class="edit-foot">
         <button class="btn ghost" id="editCancel">Cancel</button>
@@ -404,7 +411,7 @@
       sub = 'Two drivers marked. Credits skip this day until fixed.';
     } else {
       tone = 'warn'; name = 'No carpool';
-      sub = 'Fewer than two active members today.';
+      sub = sug.reason === 'weekend' ? 'Weekend · no carpool.' : 'Fewer than two active members today.';
     }
 
     hero.dataset.tone = tone;
@@ -428,14 +435,12 @@
   function renderEditList() {
     const roles = ensureDraft();
     const bal = (state.ctx && state.ctx.credits) || {};
-    $('#editTitle').textContent = `Edit ${relLabel(state.date)}`;
     $('#editList').innerHTML = state.members.map(m => {
       const r = roles[m.id];
       const b = bal[m.id] || 0;
       return `<div class="edit-row">
         <div class="avatar" style="background:${m.color}">${esc(m.name[0])}</div>
-        <div class="grow"><div class="name">${esc(m.name)}${m.id === state.me.id ? ' <span class="meta">(you)</span>' : ''}</div>
-          <div class="meta">Balance ${b > 0 ? '+' : ''}${b}</div></div>
+        <div class="grow"><div class="name">${esc(m.name)}<span class="bal">${b > 0 ? '+' : ''}${b}</span>${m.id === state.me.id ? ' <span class="meta">(you)</span>' : ''}</div></div>
         <div class="seg" data-member-seg="${esc(m.id)}">
           ${['D', 'R', 'O'].map(v => `<button data-v="${v}" class="${r === v ? 'on' : ''}">${v === 'D' ? 'Drive' : v === 'R' ? 'Ride' : 'Off'}</button>`).join('')}
         </div>
@@ -663,6 +668,12 @@
       return switchPool(t.dataset.pool);
     }
     if (t.dataset.driver) return setDriver(t.dataset.driver);
+    if (t.id === 'jumpBtn') {
+      const el = $('#jumpDate');
+      el.value = state.date;
+      if (el.showPicker) el.showPicker(); else el.click();
+      return;
+    }
     if (t.id === 'poolBtn') {
       if (userEdited()) return toast('Save or cancel your changes first.');
       const i = state.pools.findIndex(p => p.id === state.poolId);
@@ -690,6 +701,13 @@
     if (Math.abs(dx) > 60) setDate(addDays(state.date, dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
   });
   hero.addEventListener('pointercancel', () => { startX = null; });
+
+  $('#jumpDate').addEventListener('change', e => {
+    const v = e.target.value;
+    if (!v || v === state.date) return;
+    setTab('today');
+    setDate(v, Math.sign(parse(v) - parse(state.date)));
+  });
 
   ['#histFrom', '#histTo'].forEach(sel => $(sel).addEventListener('change', () => {
     state.hist = { preset: 'custom', from: $('#histFrom').value, to: $('#histTo').value };
