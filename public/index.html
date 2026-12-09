@@ -80,6 +80,17 @@
   .btn.ghost { background: var(--surface-2); border: 1px solid var(--line); color: var(--text); }
   .btn:active { transform: scale(.98); }
   .btn:disabled { opacity: .4; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Admin screen ---------- */
+  .field { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0 12px; font: inherit; }
+  .field-row { display: flex; gap: 8px; align-items: center; }
+  .field-stack { display: grid; gap: 8px; margin-bottom: 10px; }
+  .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: .8rem; font-weight: 700; color: var(--muted); flex: none; }
+  .chip.on { color: var(--accent); border-color: var(--accent); }
+  .chip.danger { color: var(--danger); }
+  .chip:disabled { opacity: .35; }
+  .row-actions { display: flex; gap: 6px; flex: none; }
 
   /* ---------- Edit list (inside the Today card) ---------- */
   .edit-list { margin: 14px 0 0; }
@@ -212,6 +223,8 @@
 
   <!-- ===================== ME (settings + account) ===================== -->
   <section class="view" id="view-me">
+    <button class="btn primary" id="adminOpen" style="width:100%;margin-bottom:6px" hidden>Admin</button>
+
     <div class="section-title">Appearance</div>
     <div class="card pad">
       <div class="seg" id="themeSeg" style="grid-template-columns:1fr 1fr">
@@ -233,6 +246,45 @@
         <button class="btn ghost" id="logoutBtn" style="width:100%">Log out</button>
       </div>
     </div>
+  </section>
+
+  <!-- ===================== ADMIN (carpool admins only) ===================== -->
+  <section class="view" id="view-admin">
+    <button class="btn ghost" id="adminBack" style="margin-bottom:6px">&#x2039; Me</button>
+
+    <div class="section-title">Your carpools</div>
+    <div class="card" id="adminCarpools"></div>
+
+    <div class="section-title">New carpool</div>
+    <div class="card pad">
+      <div class="field-row">
+        <input class="field" id="newCarpoolName" placeholder="Carpool name" aria-label="New carpool name">
+        <button class="btn primary" id="adminCreateCarpool" style="flex:none;min-height:44px;padding:0 14px">Create</button>
+      </div>
+      <div class="muted" style="margin-top:8px">You become its first admin. Add people below after you open it.</div>
+    </div>
+
+    <div class="section-title">Current carpool name</div>
+    <div class="card pad">
+      <div class="field-row">
+        <input class="field" id="adminPoolName" aria-label="Carpool name">
+        <button class="btn primary" id="adminRename" style="flex:none;min-height:44px;padding:0 14px">Save</button>
+      </div>
+    </div>
+
+    <div class="section-title">Members in this carpool</div>
+    <div class="card" id="adminMembers"></div>
+
+    <div class="section-title">Add person</div>
+    <div class="card pad">
+      <div class="field-stack">
+        <input class="field" id="addName" placeholder="Display name" aria-label="Display name">
+        <input class="field" id="addEmail" type="email" placeholder="Google email" aria-label="Google email" autocapitalize="off">
+        <input class="field" id="addKey" placeholder="Member key (optional)" aria-label="Member key">
+      </div>
+      <button class="btn primary" id="adminAdd" style="width:100%">Add to carpool</button>
+    </div>
+    <div class="hint">Removing someone hides them from the carpool and keeps their history.</div>
   </section>
 
   <!-- ===================== SIGN-IN / ACCESS GATE ===================== -->
@@ -497,7 +549,8 @@
 
   function renderAll(animDir) {
     if (state.error) return;
-    $('#poolBtn').textContent = `${(state.pools.find(p => p.id === state.poolId) || {}).name || 'Carpool'} ▾`;
+    const cur = state.pools.find(p => p.id === state.poolId) || {};
+    $('#poolBtn').textContent = `${cur.name || 'Carpool'}${cur.carpoolActive === false ? ' (off)' : ''} ▾`;
     $('#poolList').innerHTML = state.pools.map(p => `
       <button class="row" data-pool="${esc(p.id)}" style="width:100%;background:none;text-align:left">
         <div class="grow"><div class="name">${esc(p.name)}</div></div>
@@ -506,6 +559,7 @@
     $('#meName').textContent = state.me ? state.me.name : '';
     $('#meEmail').textContent = state.email || '';
     $('#meAvatar').textContent = state.me ? state.me.name[0] : '';
+    $('#adminOpen').hidden = !isAdminHere();
     renderWeek();
     renderHero(animDir);
     renderHistory();
@@ -648,8 +702,78 @@
   function setTab(t) {
     state.tab = t;
     $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + t));
-    $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    // The admin screen is reached from Me, so Me stays highlighted in the tab bar.
+    $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'admin' ? 'me' : t)));
     window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- admin ---------- */
+  function isAdminHere() {
+    const p = state.pools.find(x => x.id === state.poolId);
+    return !!(p && p.isAdmin);
+  }
+
+  async function loadAdmin() {
+    setBusy(+1);
+    try {
+      state.admin = await api('GET', `/api/admin?pool=${encodeURIComponent(state.poolId)}`);
+      renderAdmin();
+    } catch (e) {
+      toast('Could not load admin: ' + errText(e));
+      setTab('me');
+    } finally {
+      setBusy(-1);
+    }
+  }
+
+  function renderAdmin() {
+    const a = state.admin;
+    if (!a) return;
+    if (document.activeElement !== $('#adminPoolName')) $('#adminPoolName').value = a.poolName;
+    $('#adminCarpools').innerHTML = (a.carpools || []).map(c => {
+      const here = c.id === a.poolId;
+      return `<div class="row">
+        <div class="grow">
+          <div class="name">${esc(c.name)}${here ? ' <span class="meta">(current)</span>' : ''}</div>
+          <div class="meta">${c.active ? 'Active' : 'Inactive'}</div>
+        </div>
+        <div class="row-actions">
+          ${here ? '' : `<button class="chip" data-carpool-open="${esc(c.id)}">Open</button>`}
+          <button class="chip ${c.active ? 'danger' : 'on'}" data-carpool-act="${esc(c.id)}" data-value="${!c.active}">${c.active ? 'Deactivate' : 'Activate'}</button>
+        </div>
+      </div>`;
+    }).join('') || '<div class="pad muted">No carpools yet.</div>';
+    $('#adminMembers').innerHTML = a.members.map(m => {
+      const you = m.id === a.myId;
+      return `<div class="row">
+        <div class="grow">
+          <div class="name">${esc(m.name || m.email)}${you ? ' <span class="meta">(you)</span>' : ''}</div>
+          <div class="meta">${esc(m.email)}${m.key ? ' · ' + esc(m.key) : ''}${m.active ? '' : ' · removed'}</div>
+        </div>
+        <div class="row-actions">
+          <button class="chip ${m.isAdmin ? 'on' : ''}" data-admin-act="admin" data-member="${esc(m.id)}" data-value="${!m.isAdmin}" ${you ? 'disabled' : ''}>Admin</button>
+          <button class="chip ${m.active ? 'danger' : 'on'}" data-admin-act="active" data-member="${esc(m.id)}" data-value="${!m.active}" ${you ? 'disabled' : ''}>${m.active ? 'Remove' : 'Restore'}</button>
+        </div>
+      </div>`;
+    }).join('') || '<div class="pad muted">No members yet.</div>';
+  }
+
+  // Runs one admin change, then refreshes the admin list and the Today card. Returns true on success.
+  async function adminAction(body, label) {
+    setBusy(+1);
+    try {
+      await api('POST', '/api/admin-action', { pool: state.poolId, ...body });
+      toast(label);
+      await loadAdmin();
+      await loadDay();
+      await loadHistory();
+      return true;
+    } catch (e) {
+      toast('Could not save: ' + errText(e));
+      return false;
+    } finally {
+      setBusy(-1);
+    }
   }
 
   /* ---------- events ---------- */
@@ -668,6 +792,56 @@
       return switchPool(t.dataset.pool);
     }
     if (t.dataset.driver) return setDriver(t.dataset.driver);
+    if (t.dataset.adminAct) {
+      const on = t.dataset.value === 'true';
+      const body = t.dataset.adminAct === 'admin'
+        ? { action: 'setMember', memberId: t.dataset.member, isAdmin: on }
+        : { action: 'setMember', memberId: t.dataset.member, active: on };
+      return adminAction(body, 'Saved');
+    }
+    if (t.dataset.carpoolAct) {
+      const on = t.dataset.value === 'true';
+      return adminAction({ action: 'setCarpoolActive', carpool: t.dataset.carpoolAct, active: on }, on ? 'Carpool activated' : 'Carpool deactivated').then(ok => {
+        if (!ok) return;
+        const p = state.pools.find(x => x.id === t.dataset.carpoolAct);
+        if (p) p.carpoolActive = on;
+        renderAll();
+      });
+    }
+    if (t.dataset.carpoolOpen) {
+      if (userEdited()) return toast('Save or cancel your changes first.');
+      state.date = TODAY;
+      return switchPool(t.dataset.carpoolOpen).then(loadAdmin);
+    }
+    if (t.id === 'adminCreateCarpool') {
+      const name = $('#newCarpoolName').value.trim();
+      setBusy(+1);
+      return api('POST', '/api/admin-action', { action: 'createCarpool', name })
+        .then(r => { persist('np-beta-pool', r.id); location.reload(); })
+        .catch(e => { setBusy(-1); toast('Could not create carpool: ' + errText(e)); });
+    }
+    if (t.id === 'adminOpen') { setTab('admin'); return loadAdmin(); }
+    if (t.id === 'adminBack') return setTab('me');
+    if (t.id === 'adminRename') {
+      const name = $('#adminPoolName').value.trim();
+      return adminAction({ action: 'renameCarpool', name }, 'Carpool renamed').then(ok => {
+        if (!ok) return;
+        const p = state.pools.find(x => x.id === state.poolId);
+        if (p) p.name = name;
+        renderAll();
+      });
+    }
+    if (t.id === 'adminAdd') {
+      const body = {
+        action: 'addMember',
+        name: $('#addName').value.trim(),
+        email: $('#addEmail').value.trim(),
+        key: $('#addKey').value.trim()
+      };
+      return adminAction(body, 'Person added').then(ok => {
+        if (ok) { $('#addName').value = ''; $('#addEmail').value = ''; $('#addKey').value = ''; }
+      });
+    }
     if (t.id === 'jumpBtn') {
       const el = $('#jumpDate');
       el.value = state.date;

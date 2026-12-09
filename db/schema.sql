@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS carpool_memberships (
   display_name  text,
   member_key    text,
   active        boolean NOT NULL DEFAULT true,
+  is_admin      boolean NOT NULL DEFAULT false,
   PRIMARY KEY (carpool_id, member_id)
 );
 
