@@ -1,5 +1,5 @@
 const { exchangeCodeForEmail } = require("../../lib/google");
-const { parseCookies, startSession, setCookies, cookieString, OAUTH_COOKIE } = require("../../lib/session");
+const { parseCookies, sessionCookie, setCookies, cookieString, OAUTH_COOKIE } = require("../../lib/session");
 
 // Google redirects here after sign-in. Verifies state, creates the session cookie, returns to the app.
 module.exports = async (req, res) => {
@@ -20,8 +20,8 @@ module.exports = async (req, res) => {
 
   try {
     const email = await exchangeCodeForEmail(req, String(code));
-    startSession(res, email);
-    setCookies(res, [cookieString(OAUTH_COOKIE, "", 0)]);
+    // One Set-Cookie header carrying both cookies: a second setHeader call would replace the first.
+    setCookies(res, [sessionCookie(email), cookieString(OAUTH_COOKIE, "", 0)]);
     res.setHeader("Location", "/");
     res.status(302).end();
   } catch (e) {
