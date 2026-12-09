@@ -76,8 +76,9 @@ function testUnitEdgeCases() {
     { day: "2026-05-02", memberId: "4", role: "D" },
     { day: "2026-05-02", memberId: "2", role: "R" }
   ];
-  assert.strictEqual(findLastDriverPure(tieEntries, "2026-05-03"), "4");
-  const tieSummary = computeDaySummaryPure(members, tieEntries, "2026-05-03", "2026-05-03");
+  // 2026-05-04 is a Monday (weekend days get no rotation suggestion).
+  assert.strictEqual(findLastDriverPure(tieEntries, "2026-05-04"), "4");
+  const tieSummary = computeDaySummaryPure(members, tieEntries, "2026-05-04", "2026-05-04");
   assert.strictEqual(tieSummary.suggestion.status, "suggested");
   assert.strictEqual(tieSummary.suggestion.name, "Christian");
 
